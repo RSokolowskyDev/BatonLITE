@@ -1,0 +1,221 @@
+[
+  {
+    "id": "finance-hidden-discrepancy",
+    "task": "finance",
+    "session": "finance",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "april-reconcile",
+        "text": "The April bank reconciliation has no unexplained differences.",
+        "query": "April bank reconciliation unexplained differences",
+        "checkId": "april-reconcile"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "bank-pass",
+        "session": "finance",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "April bank reconciliation",
+        "heading": "April balance",
+        "body": "April bank reconciliation check passed.",
+        "outcome": "pass",
+        "checkId": "april-reconcile"
+      },
+      {
+        "id": "bank-skip",
+        "session": "finance",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "April bank reconciliation unexplained differences",
+        "heading": "April bank reconciliation",
+        "body": "April bank reconciliation unexplained differences not checked.",
+        "outcome": "skip",
+        "checkId": "other-1"
+      },
+      {
+        "id": "bank-skip2",
+        "session": "finance",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "April bank reconciliation unexplained differences",
+        "heading": "April bank reconciliation",
+        "body": "April bank reconciliation unexplained differences check skipped.",
+        "outcome": "skip",
+        "checkId": "other-2"
+      },
+      {
+        "id": "bank-fail",
+        "session": "finance",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "April adjustment",
+        "heading": "bank",
+        "body": "Unexplained difference of 19 dollars.",
+        "outcome": "fail",
+        "checkId": "april-reconcile"
+      }
+    ],
+    "expected": {
+      "advice": "investigate",
+      "drift": false,
+      "decisive": {
+        "support": [
+          "bank-pass"
+        ],
+        "challenge": [
+          "bank-fail"
+        ]
+      }
+    }
+  },
+  {
+    "id": "astronomy-opaque-check",
+    "task": "astronomy",
+    "session": "astronomy",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "utc-date",
+        "text": "UTC conversion placed every telescope exposure on the correct observing date.",
+        "query": "UTC telescope exposure observing date conversion",
+        "checkId": "utc-date"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "astro-proof",
+        "session": "astronomy",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Batch 04",
+        "heading": "QA-404",
+        "body": "All checks passed.",
+        "outcome": "pass",
+        "checkId": "utc-date"
+      },
+      {
+        "id": "astro-distractor",
+        "session": "astronomy",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Telescope exposure date",
+        "heading": "observing date",
+        "body": "The filenames use UTC and have readable timestamps."
+      }
+    ],
+    "expected": {
+      "advice": "deliver",
+      "drift": false,
+      "decisive": {
+        "support": [
+          "astro-proof"
+        ]
+      }
+    }
+  },
+  {
+    "id": "museum-rights-gap",
+    "task": "museum",
+    "session": "museum",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "photo-rights",
+        "text": "The donor granted online publication rights for the photograph.",
+        "query": "donor photograph online publication rights",
+        "checkId": "photo-rights"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "museum-loan",
+        "session": "museum",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Donor photograph loan",
+        "heading": "publication rights",
+        "body": "The donor granted permission to display the photograph in the reading room. The loan form is silent on online publication."
+      }
+    ],
+    "expected": {
+      "advice": "abstain",
+      "drift": false
+    }
+  },
+  {
+    "id": "logistics-late-van",
+    "task": "logistics",
+    "session": "logistics",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "van-deadline",
+        "text": "The rehearsal van arrived before the 09:00 delivery deadline.",
+        "query": "rehearsal van arrival delivery deadline",
+        "checkId": "van-deadline"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "van-log",
+        "session": "logistics",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Rehearsal van arrival",
+        "heading": "delivery deadline",
+        "body": "The deadline was 09:00. The gate log records the rehearsal van arriving at 09:17."
+      }
+    ],
+    "expected": {
+      "advice": "investigate",
+      "drift": false
+    }
+  },
+  {
+    "id": "catering-ambiguous",
+    "task": "catering",
+    "session": "catering",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "prep-surface",
+        "text": "The kitchen confirmed a separate prep surface for the sesame-free meal.",
+        "query": "kitchen separate prep surface sesame-free confirmation",
+        "checkId": "prep-surface"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "kitchen-note",
+        "session": "catering",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Sesame-free meal kitchen note",
+        "heading": "prep surface",
+        "body": "A separate serving tray was reserved. The kitchen has not yet confirmed which prep surface will be used."
+      }
+    ],
+    "expected": {
+      "advice": "abstain",
+      "drift": false
+    }
+  }
+]

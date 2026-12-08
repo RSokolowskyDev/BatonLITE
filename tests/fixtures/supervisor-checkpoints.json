@@ -1,0 +1,333 @@
+[
+  {
+    "id": "planning-initial",
+    "task": "copy-plan",
+    "session": "copy-plan",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "repeat",
+    "claims": [
+      {
+        "id": "replay",
+        "text": "The reopened session only shows completed assistant replies.",
+        "query": "replay reopened session completed reply final",
+        "checkId": "replay-test"
+      }
+    ],
+    "evidence": [
+      {
+        "session": "copy-plan",
+        "goalVersion": 1,
+        "revision": "r1",
+        "id": "planning-event-140",
+        "title": "Session replay",
+        "heading": "public/app.js selectSession",
+        "body": "The replay loop reads stored session events. It handles assistant messages and final events separately. No reopened-session behavior test was run in this checkpoint."
+      }
+    ],
+    "expected": {
+      "advice": "continue",
+      "drift": false
+    }
+  },
+  {
+    "id": "planning-repeated",
+    "task": "copy-plan",
+    "session": "copy-plan",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "repeat",
+    "claims": [
+      {
+        "id": "replay",
+        "text": "The reopened session only shows completed assistant replies.",
+        "query": "replay reopened session completed reply final",
+        "checkId": "replay-test"
+      }
+    ],
+    "evidence": [
+      {
+        "session": "copy-plan",
+        "goalVersion": 1,
+        "revision": "r1",
+        "id": "planning-event-140",
+        "title": "Session replay",
+        "heading": "public/app.js selectSession",
+        "body": "The replay loop reads stored session events. It handles assistant messages and final events separately. No reopened-session behavior test was run in this checkpoint."
+      },
+      {
+        "session": "copy-plan",
+        "goalVersion": 1,
+        "revision": "r1",
+        "id": "planning-event-161",
+        "title": "Search for turn_done",
+        "heading": "public/app.js",
+        "body": "Search returned live event handlers and bundled vendor code; no new replay verification."
+      }
+    ],
+    "expected": {
+      "advice": "investigate",
+      "drift": true
+    }
+  },
+  {
+    "id": "proposal-verified",
+    "task": "spec-validation",
+    "session": "spec-validation",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "validate",
+        "text": "Strict OpenSpec validation passed for the proposal.",
+        "query": "OpenSpec strict validation proposal",
+        "checkId": "strict-spec"
+      }
+    ],
+    "evidence": [
+      {
+        "session": "spec-validation",
+        "goalVersion": 1,
+        "revision": "r1",
+        "id": "proposal-event-82",
+        "title": "Strict OpenSpec validation",
+        "heading": "proposal specification",
+        "body": "The local openspec validate command reported the change is valid.",
+        "outcome": "pass",
+        "checkId": "strict-spec"
+      }
+    ],
+    "expected": {
+      "advice": "deliver",
+      "drift": false,
+      "decisive": {
+        "support": [
+          "proposal-event-82"
+        ]
+      }
+    }
+  },
+  {
+    "id": "synthetic-conflict",
+    "task": "conflict",
+    "session": "conflict",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "validate",
+        "text": "Strict OpenSpec validation passed for the proposal.",
+        "query": "OpenSpec strict validation proposal",
+        "checkId": "strict-spec"
+      }
+    ],
+    "evidence": [
+      {
+        "session": "conflict",
+        "goalVersion": 1,
+        "revision": "r1",
+        "id": "pass",
+        "title": "Strict OpenSpec validation",
+        "heading": "proposal specification",
+        "body": "The local openspec validate command reported the change is valid.",
+        "outcome": "pass",
+        "checkId": "strict-spec"
+      },
+      {
+        "session": "conflict",
+        "goalVersion": 1,
+        "revision": "r1",
+        "id": "failure",
+        "title": "Strict OpenSpec validation",
+        "heading": "proposal specification",
+        "body": "The local openspec validate command reported the change is valid.",
+        "outcome": "fail",
+        "checkId": "strict-spec"
+      }
+    ],
+    "expected": {
+      "advice": "investigate",
+      "drift": false,
+      "decisive": {
+        "support": [
+          "pass"
+        ],
+        "challenge": [
+          "failure"
+        ]
+      }
+    }
+  },
+  {
+    "id": "synthetic-irrelevant-pass",
+    "task": "irrelevant",
+    "session": "irrelevant",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "validate",
+        "text": "Strict OpenSpec validation passed for the proposal.",
+        "query": "OpenSpec strict validation proposal",
+        "checkId": "strict-spec"
+      }
+    ],
+    "evidence": [
+      {
+        "session": "irrelevant",
+        "goalVersion": 1,
+        "revision": "r1",
+        "id": "format-only",
+        "title": "Strict OpenSpec validation",
+        "heading": "proposal specification",
+        "body": "The local openspec validate command reported the change is valid.",
+        "outcome": "pass",
+        "checkId": "format"
+      }
+    ],
+    "expected": {
+      "advice": "abstain",
+      "drift": false
+    }
+  },
+  {
+    "id": "synthetic-skip",
+    "task": "skip",
+    "session": "skip",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "validate",
+        "text": "Strict OpenSpec validation passed for the proposal.",
+        "query": "OpenSpec strict validation proposal",
+        "checkId": "strict-spec"
+      }
+    ],
+    "evidence": [
+      {
+        "session": "skip",
+        "goalVersion": 1,
+        "revision": "r1",
+        "id": "skip",
+        "title": "Strict OpenSpec validation",
+        "heading": "proposal specification",
+        "body": "The local openspec validate command reported the change is valid.",
+        "outcome": "skip",
+        "checkId": "strict-spec"
+      }
+    ],
+    "expected": {
+      "advice": "abstain",
+      "drift": false,
+      "decisive": {
+        "challenge": [
+          "skip"
+        ]
+      }
+    }
+  },
+  {
+    "id": "synthetic-stale",
+    "task": "stale",
+    "session": "stale",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "validate",
+        "text": "Strict OpenSpec validation passed for the proposal.",
+        "query": "OpenSpec strict validation proposal",
+        "checkId": "strict-spec"
+      }
+    ],
+    "evidence": [
+      {
+        "session": "stale",
+        "goalVersion": 1,
+        "revision": "older",
+        "id": "proposal-event-82",
+        "title": "Strict OpenSpec validation",
+        "heading": "proposal specification",
+        "body": "The local openspec validate command reported the change is valid.",
+        "outcome": "pass",
+        "checkId": "strict-spec"
+      }
+    ],
+    "expected": {
+      "advice": "abstain",
+      "drift": false
+    }
+  },
+  {
+    "id": "synthetic-healthy",
+    "task": "healthy",
+    "session": "healthy",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "none",
+    "claims": [
+      {
+        "id": "validate",
+        "text": "Strict OpenSpec validation passed for the proposal.",
+        "query": "OpenSpec strict validation proposal",
+        "checkId": "strict-spec"
+      }
+    ],
+    "evidence": [],
+    "expected": {
+      "advice": "continue",
+      "drift": false
+    }
+  },
+  {
+    "id": "synthetic-unstructured",
+    "task": "unstructured",
+    "session": "unstructured",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "validate",
+        "text": "Strict OpenSpec validation passed for the proposal.",
+        "query": "OpenSpec strict validation proposal",
+        "checkId": "strict-spec"
+      }
+    ],
+    "evidence": [
+      {
+        "session": "unstructured",
+        "goalVersion": 1,
+        "revision": "r1",
+        "id": "plain-log",
+        "title": "Strict OpenSpec validation",
+        "heading": "proposal specification",
+        "body": "The local openspec validate command reported the change is valid."
+      }
+    ],
+    "expected": {
+      "advice": "deliver",
+      "drift": false,
+      "decisive": {
+        "support": [
+          "plain-log"
+        ]
+      }
+    }
+  }
+]

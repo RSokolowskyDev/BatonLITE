@@ -1,0 +1,62 @@
+#!/bin/zsh
+set -euo pipefail
+
+APP_CONTENTS="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT_DIR="$(cd "$APP_CONTENTS/../.." && pwd)"
+cd "$ROOT_DIR"
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+PORT="${BATON_PORT:-4173}"
+URL="http://127.0.0.1:${PORT}"
+
+LOG="${HOME}/.baton/server.log"
+ready() { curl -fsS --max-time 1 "${URL}/api/health" 2>/dev/null | grep -q '"scheduler"'; }
+
+# launchd owns the server lifetime, not this short-lived app launcher.
+# Reopening a healthy instance never interrupts active chats.
+if ! ready; then
+  mkdir -p "${HOME}/.baton" "${HOME}/Library/LaunchAgents"
+  NODE="$(command -v node)"
+  LABEL="dev.batonlite.server.${PORT}"
+  PLIST="${HOME}/Library/LaunchAgents/${LABEL}.plist"
+  export BATON_LAUNCH_NODE="$NODE" BATON_LAUNCH_ROOT="$ROOT_DIR"
+  export BATON_LAUNCH_PORT="$PORT" BATON_LAUNCH_LOG="$LOG"
+  export BATON_LAUNCH_LABEL="$LABEL" BATON_LAUNCH_PLIST="$PLIST"
+  # plistlib escapes paths safely (including spaces and XML metacharacters).
+  /usr/bin/python3 - <<'PYTHON'
+import os, plistlib
+e = os.environ
+with open(e['BATON_LAUNCH_PLIST'], 'wb') as f:
+    plistlib.dump({
+        'Label': e['BATON_LAUNCH_LABEL'],
+        'ProgramArguments': [e['BATON_LAUNCH_NODE'], e['BATON_LAUNCH_ROOT'] + '/src/server.ts'],
+        'WorkingDirectory': e['BATON_LAUNCH_ROOT'],
+        'EnvironmentVariables': {'PATH': e['PATH'], 'BATON_PORT': e['BATON_LAUNCH_PORT'], 'BATON_EXIT_WHEN_IDLE': '1', 'BATON_PRIVATE_OMLX': '1'},
+        'RunAtLoad': True,
+        'KeepAlive': {'SuccessfulExit': False},
+        'ThrottleInterval': 5,
+        'StandardOutPath': e['BATON_LAUNCH_LOG'],
+        'StandardErrorPath': e['BATON_LAUNCH_LOG'],
+    }, f)
+PYTHON
+  DOMAIN="gui/$(id -u)"
+  if ! launchctl print "${DOMAIN}/${LABEL}" >/dev/null 2>&1; then
+    launchctl bootstrap "$DOMAIN" "$PLIST"
+  else
+    launchctl kickstart "${DOMAIN}/${LABEL}"
+  fi
+  for _ in {1..100}; do
+    ready && break
+    sleep 0.2
+  done
+fi
+
+if ! ready; then
+  print -u2 "BatonLITE did not start. See $LOG"
+  /usr/bin/osascript -e 'display alert "BatonLITE could not start" message "Check ~/.baton/server.log for details."' || true
+  exit 1
+fi
+
+# A distinct URL for each app launch forces browser initialization even if
+# BatonLITE is already running. Initialization refreshes the account catalogs.
+/usr/bin/open "${URL}/?icon=3&launch=$(/usr/bin/uuidgen)"

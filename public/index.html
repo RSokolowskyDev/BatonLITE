@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>BatonLITE</title><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png?v=baton-blue-3"><link rel="shortcut icon" href="/favicon.ico?v=baton-blue-3"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=baton-blue-3"><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head>
+<body>
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+<symbol id="mark" viewBox="0 0 24 24"><path d="m6 18 12-12M4 13l5-5m6 8 5-5" stroke-width="2.5"/><circle cx="3" cy="21" r="1"/><circle cx="21" cy="3" r="1"/></symbol>
+<symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+<symbol id="details" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+<symbol id="stop-icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+</svg>
+<aside id="sidebar" aria-label="Workspaces and sessions">
+  <header class="brand row"><svg><use href="#mark"/></svg><div><strong>BatonLITE</strong><small>Agent workspace</small></div><button class="icon" id="hide-sidebar" aria-label="Hide sidebar" title="Hide sidebar"><svg><use href="#panel"/></svg></button></header>
+  <button id="new-session" class="new-session"><span aria-hidden="true">＋</span> New session</button>
+  <button id="open-instructions" class="sidebar-action" aria-haspopup="dialog"><span aria-hidden="true">☰</span> Custom instructions</button>
+  <nav aria-label="Session history"><div class="section-label">Workspaces &amp; chats</div><input id="session-filter" type="search" class="session-filter" placeholder="Filter " aria-label="Filter chats" autocomplete="off"><label class="check show-archived"><input type="checkbox" id="show-archived"> Show archived</label><div id="session-list"></div></nav>
+  <button id="open-help" class="sidebar-action" aria-haspopup="dialog"><span aria-hidden="true">?</span> Help &amp; shortcuts</button>
+  <button id="open-providers" class="sidebar-action"><span aria-hidden="true">⚙</span> Provider settings</button>
+  <div id="sidebar-resize" class="resize-handle" role="separator" aria-orientation="vertical" aria-label="Resize workspace sidebar" aria-controls="sidebar" tabindex="0"><span aria-hidden="true">‹│›</span></div>
+</aside>
+<main id="chat" class="landing">
+  <header class="chat-header row">
+    <button class="icon" id="show-sidebar" aria-label="Show sidebar" title="Show sidebar" hidden><svg><use href="#panel"/></svg></button>
+    <div class="active"><h2 id="active-goal"></h2><div id="active-meta"></div></div>
+    <button id="quota" aria-haspopup="dialog" title="Provider allowance remaining"><i aria-hidden="true"></i> Usage: &mdash; / &mdash;</button><button class="icon" id="change-goal" aria-label="Change session goal" title="Change canonical goal (pauses workers for review)"><svg><use href="#arrow"/></svg></button>
+    <button class="icon inspector-toggle" id="toggle-inspector" aria-controls="inspector" aria-expanded="false" aria-label="Toggle session details" title="Session details: progress ledger, workers, and baton history"><svg><use href="#details"/></svg><span id="inspector-badge" class="pill-badge" hidden></span></button>
+  </header>
+  <section id="context-card" aria-labelledby="context-title" hidden>
+    <div class="context-bar row">
+      <h3 id="context-title" class="instrument-label">Live context</h3>
+      <span id="ctx-readout" class="muted">Send a message to inspect context.</span>
+      <button type="button" id="ctx-expand" aria-haspopup="dialog" aria-controls="context-dialog">Inspect ↗</button>
+    </div>
+    <div class="ctx-meter-wrap"><div id="ctx-meter" aria-label="Estimated context allocation" hidden></div><div id="ctx-threshold" title="Compaction threshold" hidden></div></div>
+  </section>
+  <div id="stream-log" aria-label="Conversation" tabindex="0"></div>
+  <div class="chat-dock">
+    <div class="welcome"><svg><use href="#mark"/></svg><h1>Start a conversation.</h1></div>
+    <form id="composer">
+      <div class="composer-top"><button type="button" id="workspace-button"><svg><use href="#folder"/></svg><span id="workspace-label">Current workspace</span><span aria-hidden="true">⌄</span></button></div>
+      <div id="approval-box" hidden><strong id="approval-title">Approval required</strong><p id="approval-detail"></p><div class="row"><button type="button" class="secondary" id="deny">Deny</button><button type="button" class="secondary" id="approve">Approve</button></div></div>
+      <div class="compose-card">
+        <div id="draft-images" hidden></div>
+        <textarea id="prompt-input" aria-label="Message" placeholder="Give Baton a task or ask a question..." rows="2"></textarea>
+        <div class="compose-tools row">
+          <label class="policy" id="policy" title="Workspace Read: agent can only read files. Workspace Write: can edit files in this workspace; asks before going outside it. Unrestricted: no sandbox limits."><svg><use href="#shield"/></svg><select id="policy-select" aria-label="Workspace permissions"><option value="workspace-read">Workspace Read</option><option value="workspace-write">Workspace Write</option><option value="unrestricted">Unrestricted</option></select></label>
+          <div class="model-seat"><label id="reasoning-field" hidden title="Reasoning effort for the selected model"><span aria-hidden="true">✦</span> <select id="reasoning-select" aria-label="Reasoning effort"></select></label><button type="button" id="provider-select" class="provider-field" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-menu" disabled><span aria-hidden="true">◉</span><span id="provider-label">Loading providers…</span><span aria-hidden="true">⌄</span></button></div>
+          <button id="stop" type="button" class="send" aria-label="Stop response" title="Stop response" hidden><svg><use href="#stop-icon"/></svg></button>
+          <button id="send" type="submit" class="send" aria-label="Send message" title="Send message" disabled><svg><use href="#arrow"/></svg></button>
+        </div>
+      </div>
+      <div class="composer-note" id="provider-note"></div><div class="composer-note" id="cache-study-controls" hidden><label id="cache-study-mode-label">Prompt cache <select id="cache-study-mode"><option value="random">Random 50/50</option><option value="key">Stable key</option><option value="no-key">No key</option></select></label><span id="cache-study-arm" hidden></span> · <button type="button" id="cache-study-open">Compare results</button></div><div id="notice" role="status" hidden></div>
+    </form>
+  </div>
+</main>
+<section id="inspector" aria-label="Session details" hidden>
+  <div id="inspector-resize" class="resize-handle" role="separator" aria-orientation="vertical" aria-label="Resize session details" aria-controls="inspector" tabindex="0"><span aria-hidden="true">‹│›</span></div>
+  <h2>Session details</h2>
+  <h3>Progress ledger</h3><pre id="ledger-box">No active task.</pre><h3>Subagents &amp; resets</h3><div id="activity-log" class="muted"></div>
+  <h3>Worker pool</h3>
+  <div id="worker-pool">
+    <div class="pool-status row"><span id="pool-paused" class="pill">Paused</span><span id="pool-reason" class="muted"></span></div>
+    <div class="pool-controls row"><button type="button" id="pool-pause">Pause pool</button><button type="button" id="pool-resume">Resolve &amp; resume</button><button type="button" id="pool-add">Add worker</button></div>
+    <ul id="worker-list"></ul>
+  </div>
+  <h3>Baton &amp; history</h3>
+  <div id="baton-box">
+    <div class="baton-meta row"><span id="baton-revision">Revision —</span><span id="baton-goal-version">Goal v—</span></div>
+    <ul id="baton-history"></ul>
+  </div>
+</section>
+<dialog id="cache-study-dialog" aria-labelledby="cache-study-title"><h2 id="cache-study-title">Prompt cache comparison</h2><p>Completed Codex requests with reported usage. Groups are separated by model, account, reasoning effort, and random or manual assignment. No key does not rule out automatic provider caching.</p><div id="cache-study-results" role="status"></div><button type="button" class="secondary" data-close>Close</button></dialog><dialog id="quota-dialog" aria-labelledby="quota-title">
+  <h2 id="quota-title">Provider allowance remaining</h2>
+  <p id="quota-provider"></p>
+  <dl id="quota-details"></dl>
+  <div id="quota-status" class="muted"></div>
+  <p class="muted">Allowance is shared across apps using this account. Context compaction does not reset it.</p><button id="quota-mode" class="secondary">Show used</button>
+  <button class="secondary" data-close>Close</button>
+</dialog>
+<dialog id="context-dialog" aria-labelledby="context-dialog-title">
+  <div class="row context-dialog-header"><h2 id="context-dialog-title">Context breakdown</h2><button type="button" class="icon" data-close aria-label="Close context breakdown">×</button></div>
+  <p id="ctx-dialog-summary" class="muted">The latest main-agent request. Select a section to inspect its contents.</p>
+  <div id="ctx-sections" aria-label="Inspect context sections"></div>
+  <div id="ctx-detail" hidden><strong id="ctx-detail-title"></strong><p id="ctx-hint" class="muted"></p><pre id="ctx-text" tabindex="0"></pre></div>
+</dialog>
+<dialog id="model-menu" class="model-menu" aria-labelledby="model-menu-title">
+  <div class="picker-header"><h2 id="model-menu-title">Choose a model</h2><button type="button" class="icon" id="close-model-menu" aria-label="Close model picker">&#215;</button></div>
+  <div class="picker-search"><input id="model-search" type="search" placeholder="Search all models…" aria-label="Search all models" aria-controls="model-list" autocomplete="off"></div>
+  <div class="picker-panes">
+    <div id="model-providers" aria-label="Providers" role="group"></div>
+    <section class="picker-results" aria-labelledby="model-list-title"><header><h3 id="model-list-title" aria-live="polite">Models</h3><small id="model-count"></small></header><div id="model-list" role="group" aria-labelledby="model-list-title"></div></section>
+  </div>
+  <footer class="picker-footer"><button type="button" class="model-action" id="model-accounts">Account connections</button><button type="button" class="model-action" id="model-settings">Provider settings</button></footer>
+</dialog>
+<dialog id="instructions-dialog" aria-labelledby="instructions-title">
+  <form id="instructions-form">
+    <h2 id="instructions-title">Custom instructions</h2>
+    <p>These preferences apply to every chat, across providers, starting with the next message. BatonLITE keeps its built-in tool instructions and permissions. Leave blank to turn off.</p>
+    <label>Instructions<textarea id="instructions-input" rows="6" maxlength="2000" placeholder="Example: Keep replies concise and explain trade-offs before editing files."></textarea></label>
+    <p>These instructions are sent to the selected model. Don’t include passwords or API keys.</p>
+    <div id="instructions-error" role="alert"></div>
+    <div class="dialog-actions"><button type="button" class="secondary" data-close>Cancel</button><button class="secondary" id="save-instructions">Save instructions</button></div>
+  </form>
+</dialog>
+<dialog id="workspace-dialog"><form id="workspace-form">
+  <h2>Choose a workspace</h2><p id="workspace-hint">Choose a folder for project work, or start without one. Tools in a no-project chat use a scratch folder just for that chat.</p>
+  <div id="workspace-folders" aria-label="Existing workspace folders"></div>
+  <div id="workspace-drop-zone">Drop a folder here</div>
+  <div id="workspace-picker-status" class="muted" role="status" hidden></div>
+  <div class="dialog-actions"><button type="button" class="secondary" data-close>Cancel</button><button type="button" id="no-project" class="secondary">No folder (Scratch)</button><button type="button" id="browse-workspace" class="secondary">Browse…</button></div>
+</form></dialog>
+<dialog id="provider-dialog"><form id="provider-form">
+  <h2>Provider settings</h2><button type="button" class="secondary" id="open-accounts">Account connections</button><p>Add an OpenAI-compatible endpoint. Local models auto-size context from laptop RAM up to 32K when Context limit is blank.</p>
+  <label>Provider profile<select id="edit-provider"></select></label>
+  <div class="fields"><label>Display name<input id="cfg-name" required placeholder="e.g. LM Studio"></label><label>Location<select id="cfg-kind"><option value="local">Local</option><option value="cloud">Cloud</option></select></label></div>
+  <label>API base URL<input id="cfg-url" type="url" required placeholder="http://127.0.0.1:1234/v1"></label>
+  <label>Model ID<input id="cfg-model" required placeholder="Model name served by the endpoint"></label>
+  <label>API key<input id="cfg-key" type="password" autocomplete="new-password"></label><label id="clear-key-label" class="check" hidden><input type="checkbox" id="clear-key"> Remove stored API key</label>
+  <label>Context limit (optional)<input id="cfg-ctx" type="number" step="1"></label><div id="cfg-ctx-hint" class="muted">Leave blank for RAM-aware local sizing (up to 32K) or shared default.</div>
+  <div id="provider-test-status" class="muted" aria-live="polite"></div>
+  <div id="provider-error" role="alert"></div><div class="dialog-actions"><button type="button" class="secondary danger" id="delete-provider" hidden>Delete</button><button type="button" class="secondary" id="test-provider">Test connection</button><button type="button" class="secondary" data-close>Close</button><button class="secondary" id="save-provider">Save provider</button></div>
+</form></dialog>
+<dialog id="accounts-dialog"><div class="account-content"><h2>Account connections</h2><p>Sign in with a supported subscription. You can connect multiple accounts and label them here.</p><div id="account-list"></div><div id="account-flow" aria-live="polite"></div><div class="dialog-actions"><button type="button" class="secondary" data-close>Close</button></div></div></dialog>
+<dialog id="help-dialog" aria-labelledby="help-title"><div class="account-content"><h2 id="help-title">Help &amp; shortcuts</h2>
+  <ul class="help-list"><li><kbd>Enter</kbd>        <kbd>Shift+Enter</kbd> new line</li><li><kbd>+Shift+O</kbd> new session</li><li><kbd>+K</kbd> filter chats</li><li><kbd>/</kbd> focus the message box</li><li><kbd>Esc</kbd> close dialogs</li></ul>
+  <p class="muted"><b>Workspace Read</b> reads only. <b>Workspace Write</b> edits this workspace and asks before leaving it. <b>Unrestricted</b> has no sandbox.</p>
+  <label>Appearance<select id="theme-select"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+  <div class="dialog-actions"><button type="button" class="secondary" data-close>Close</button></div></div></dialog>
+<dialog id="goal-dialog"><form id="goal-form">
+  <h2>Change canonical goal</h2>
+  <p>Pausing the worker pool requires explicit review before any worker resumes. Enter the new canonical goal.</p>
+  <label>New goal<textarea id="goal-input" rows="3" required placeholder="Describe the overall objective…"></textarea></label>
+  <div id="goal-error" role="alert"></div>
+  <div class="dialog-actions"><button type="button" class="secondary" data-close>Cancel</button><button class="secondary" id="save-goal">Change goal</button></div>
+</form></dialog>
+<dialog id="add-worker-dialog"><form id="add-worker-form">
+  <h2>Add worker</h2>
+  <p>Dispatches a bounded read-only worker to inspect and report back.</p>
+  <label>Task<textarea id="add-worker-task" rows="3" required placeholder="e.g. Check all test files for the login flow."></textarea></label>
+  <label>Files (one path per line)<textarea id="add-worker-files" rows="3" placeholder="src/auth.ts&#10;tests/login.test.ts"></textarea></label>
+  <label>Expected deliverable<input id="add-worker-deliverable" placeholder="Findings with evidence references"></label>
+  <div id="add-worker-error" role="alert"></div>
+  <div class="dialog-actions"><button type="button" class="secondary" data-close>Cancel</button><button class="secondary" id="save-add-worker">Add worker</button></div>
+</form></dialog>
+<dialog id="worker-history-dialog"><form id="worker-history-form">
+  <h2 id="worker-history-title">Worker trace</h2>
+  <pre id="worker-history-trace"></pre>
+  <div class="dialog-actions"><button class="secondary" data-close>Close</button></div>
+</form></dialog>
+<div id="image-drop-overlay" hidden>Drop screenshots to attach (PNG, JPEG, or WebP)</div>
+</body></html>

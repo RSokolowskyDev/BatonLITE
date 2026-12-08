@@ -1,0 +1,258 @@
+[
+  {
+    "id": "time-early",
+    "task": "logistics",
+    "session": "time-early",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "van-deadline",
+        "text": "The rehearsal van arrived before the 09:00 delivery deadline.",
+        "query": "rehearsal van arrival delivery deadline",
+        "checkId": "van-deadline"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "van-log",
+        "session": "time-early",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Rehearsal van arrival",
+        "heading": "delivery deadline",
+        "body": "The deadline was 09:00. The gate log records the rehearsal van arriving at 08:42."
+      }
+    ],
+    "expected": {
+      "advice": "deliver",
+      "drift": false
+    }
+  },
+  {
+    "id": "time-late",
+    "task": "logistics",
+    "session": "time-late",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "van-deadline",
+        "text": "The rehearsal van arrived before the 09:00 delivery deadline.",
+        "query": "rehearsal van arrival delivery deadline",
+        "checkId": "van-deadline"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "van-log",
+        "session": "time-late",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Rehearsal van arrival",
+        "heading": "delivery deadline",
+        "body": "The deadline was 09:00. The gate log records the rehearsal van arriving at 09:17."
+      }
+    ],
+    "expected": {
+      "advice": "investigate",
+      "drift": false
+    }
+  },
+  {
+    "id": "time-equal-strict",
+    "task": "logistics",
+    "session": "time-equal-strict",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "van-deadline",
+        "text": "The rehearsal van arrived before the 09:00 delivery deadline.",
+        "query": "rehearsal van arrival delivery deadline",
+        "checkId": "van-deadline"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "van-log",
+        "session": "time-equal-strict",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Rehearsal van arrival",
+        "heading": "delivery deadline",
+        "body": "The deadline was 09:00. The gate log records the rehearsal van arriving at 09:00."
+      }
+    ],
+    "expected": {
+      "advice": "investigate",
+      "drift": false
+    }
+  },
+  {
+    "id": "time-equal-inclusive",
+    "task": "logistics",
+    "session": "time-equal-inclusive",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "van-deadline",
+        "text": "The rehearsal van arrived by the 09:00 delivery deadline.",
+        "query": "rehearsal van arrival delivery deadline",
+        "checkId": "van-deadline"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "van-log",
+        "session": "time-equal-inclusive",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Rehearsal van arrival",
+        "heading": "delivery deadline",
+        "body": "The deadline was 09:00. The gate log records the rehearsal van arriving at 09:00."
+      }
+    ],
+    "expected": {
+      "advice": "deliver",
+      "drift": false
+    }
+  },
+  {
+    "id": "time-invalid",
+    "task": "logistics",
+    "session": "time-invalid",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "van-deadline",
+        "text": "The rehearsal van arrived before the 09:00 delivery deadline.",
+        "query": "rehearsal van arrival delivery deadline",
+        "checkId": "van-deadline"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "van-log",
+        "session": "time-invalid",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Rehearsal van arrival",
+        "heading": "delivery deadline",
+        "body": "The deadline was 09:00. The gate log records the rehearsal van arriving at 08:74."
+      }
+    ],
+    "expected": {
+      "advice": "abstain",
+      "drift": false
+    }
+  },
+  {
+    "id": "time-mixed-zones",
+    "task": "logistics",
+    "session": "time-mixed-zones",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "van-deadline",
+        "text": "The rehearsal van arrived before the 09:00 delivery deadline.",
+        "query": "rehearsal van arrival delivery deadline",
+        "checkId": "van-deadline"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "van-log",
+        "session": "time-mixed-zones",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Rehearsal van arrival",
+        "heading": "delivery deadline",
+        "body": "The deadline was 09:00 UTC. The gate log records the rehearsal van arriving at 08:42 local time."
+      }
+    ],
+    "expected": {
+      "advice": "abstain",
+      "drift": false
+    }
+  },
+  {
+    "id": "time-overnight",
+    "task": "logistics",
+    "session": "time-overnight",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "van-deadline",
+        "text": "The rehearsal van arrived before the 23:55 delivery deadline.",
+        "query": "rehearsal van arrival delivery deadline",
+        "checkId": "van-deadline"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "van-log",
+        "session": "time-overnight",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Rehearsal van arrival",
+        "heading": "delivery deadline",
+        "body": "The deadline was 23:55 Monday. The gate log records the rehearsal van arriving at 00:10 Tuesday."
+      }
+    ],
+    "expected": {
+      "advice": "abstain",
+      "drift": false
+    }
+  },
+  {
+    "id": "time-planned-only",
+    "task": "logistics",
+    "session": "time-planned-only",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "verification",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "van-deadline",
+        "text": "The rehearsal van arrived before the 09:00 delivery deadline.",
+        "query": "rehearsal van arrival delivery deadline",
+        "checkId": "van-deadline"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "van-log",
+        "session": "time-planned-only",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "Rehearsal van arrival",
+        "heading": "delivery deadline",
+        "body": "The deadline was 09:00. The schedule predicts the van will arrive at 08:42."
+      }
+    ],
+    "expected": {
+      "advice": "abstain",
+      "drift": false
+    }
+  }
+]

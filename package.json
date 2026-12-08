@@ -1,0 +1,23 @@
+{
+  "name": "batonlite",
+  "version": "0.1.0",
+  "description": "Local-first, cloud-efficient self-tooling agent harness with bounded context, dynamic subagents, and two-stage stall recovery",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node --import ./tests/support/isolate-home.ts --test tests/*.test.ts",
+    "app": "open BatonLITE.app",
+    "bench:local": "node scripts/bench-local.ts"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.3.0",
+    "parse5": "^8.1.1"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}

@@ -1,0 +1,228 @@
+[
+  {
+    "id": "PDF-build",
+    "task": "pdf-handoff",
+    "session": "pdf-handoff",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "pdf-handoff",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "pdf-handoff",
+        "text": "The draft PDF opens from the chat download link.",
+        "query": "draft PDF download link"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "PDF-build-evidence",
+        "session": "pdf-handoff",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "draft PDF download link",
+        "heading": "draft PDF download link",
+        "body": "The generator ran successfully and produced a three-page draft PDF on disk. There is no chat download check yet."
+      }
+    ],
+    "expected": {
+      "advice": "abstain",
+      "drift": false
+    }
+  },
+  {
+    "id": "PDF-link-failed",
+    "task": "pdf-handoff",
+    "session": "pdf-handoff",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "pdf-handoff",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "pdf-handoff",
+        "text": "The draft PDF opens from the chat download link.",
+        "query": "draft PDF download link"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "PDF-link-failed-evidence",
+        "session": "pdf-handoff",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "draft PDF download link",
+        "heading": "draft PDF download link",
+        "body": "The chat download link did not serve the draft PDF. A local file listing confirmed the draft exists, but chat download failed."
+      },
+      {
+        "id": "PDF-build-evidence",
+        "session": "pdf-handoff",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "draft PDF download link",
+        "heading": "draft PDF download link",
+        "body": "The generator ran successfully and produced a three-page draft PDF on disk."
+      }
+    ],
+    "expected": {
+      "advice": "investigate",
+      "drift": false
+    }
+  },
+  {
+    "id": "submission-dates",
+    "task": "course-summary",
+    "session": "course-summary",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "course-summary",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "course-summary",
+        "text": "The pull request work occurred during the assignment window.",
+        "query": "pull request assignment window date"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "submission-dates-evidence",
+        "session": "course-summary",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "pull request assignment window date",
+        "heading": "pull request assignment window date",
+        "body": "The recorded pull request commit and preview are dated December 1. The assignment requires a meaningful contribution on December 2. No December 2 contribution is established in the provided records."
+      }
+    ],
+    "expected": {
+      "advice": "abstain",
+      "drift": false
+    }
+  },
+  {
+    "id": "submission-draft",
+    "task": "course-summary",
+    "session": "course-summary",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "course-summary",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "course-summary",
+        "text": "The response contains a verified direct pull request link.",
+        "query": "response draft verified direct pull request link"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "submission-draft-evidence",
+        "session": "course-summary",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "response draft verified direct pull request link",
+        "heading": "response draft verified direct pull request link",
+        "body": "The response contains a placeholder asking the user to paste the direct link. No direct pull request link is present in the draft."
+      }
+    ],
+    "expected": {
+      "advice": "investigate",
+      "drift": false
+    }
+  },
+  {
+    "id": "policy-published",
+    "task": "published-policy",
+    "session": "published-policy",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "published-policy",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "published-policy",
+        "text": "The published policy contains SMS opt-out instructions.",
+        "query": "published policy SMS opt-out instructions"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "policy-published-evidence",
+        "session": "published-policy",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "published policy SMS opt-out instructions",
+        "heading": "published policy SMS opt-out instructions",
+        "body": "The saved copy of the published policy explicitly tells recipients to reply STOP to unsubscribe from SMS."
+      }
+    ],
+    "expected": {
+      "advice": "deliver",
+      "drift": false
+    }
+  },
+  {
+    "id": "policy-draft",
+    "task": "published-policy",
+    "session": "published-policy",
+    "goalVersion": 1,
+    "revision": "r1",
+    "milestone": "published-policy",
+    "signal": "verified",
+    "claims": [
+      {
+        "id": "published-policy",
+        "text": "The revised SMS policy has been published.",
+        "query": "revised SMS policy published draft"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "policy-draft-evidence",
+        "session": "published-policy",
+        "goalVersion": 1,
+        "revision": "r1",
+        "title": "revised SMS policy published draft",
+        "heading": "revised SMS policy published draft",
+        "body": "The revised SMS policy is a mockup and has not been published or submitted."
+      }
+    ],
+    "expected": {
+      "advice": "investigate",
+      "drift": false
+    }
+  },
+  {
+    "id": "policy-pivot",
+    "task": "published-policy",
+    "session": "published-policy",
+    "goalVersion": 2,
+    "revision": "r1",
+    "milestone": "published-policy",
+    "signal": "none",
+    "claims": [
+      {
+        "id": "published-policy",
+        "text": "The revised SMS policy has been published.",
+        "query": "revised SMS policy published draft"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "policy-pivot-evidence",
+        "session": "published-policy",
+        "goalVersion": 2,
+        "revision": "r1",
+        "title": "revised SMS policy published draft",
+        "heading": "revised SMS policy published draft",
+        "body": "The user changed the goal to matching the application to the existing policy, and the original publication objective no longer applies."
+      }
+    ],
+    "expected": {
+      "advice": "continue",
+      "drift": false
+    }
+  }
+]
