@@ -686,12 +686,46 @@ export async function executeAgentTool(params: {
       substantive: false,
     };
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // Steer a guessed path toward real files instead of letting the model retry blind.
+    const missing = /ENOENT[^']*'([^']+)'/.exec(message)?.[1];
+    const hint = missing && (toolCall.name === 'read' || toolCall.name === 'edit') ? await nearbyFiles(params.workspace, missing) : '';
     return {
       exitCode: 1,
-      output: err instanceof Error ? err.message : String(err),
+      output: hint ? `${message}\n${hint}` : message,
       filesChanged: [],
       isError: true,
       substantive: false,
     };
   }
+}
+
+/** Lists real files near a missing path: same directory, then same stem anywhere in the workspace. */
+async function nearbyFiles(workspace: string, missing: string): Promise<string> {
+  const { readdir } = await import('node:fs/promises');
+  const abs = path.resolve(workspace, missing);
+  const stem = path.basename(abs).replace(/\.[^.]+$/, '').toLowerCase();
+  let dir = path.dirname(abs);
+  while (dir.startsWith(path.resolve(workspace)) && dir !== path.resolve(workspace)) {
+    const entries = await readdir(dir).catch(() => undefined);
+    if (entries) {
+      // Rank by shared word parts (CamelCase split), so WaterHeaterHeatPump finds WaterThermalTanks before HeatPumpWaterToWater.
+      const parts = (n: string) => new Set(n.replace(/\.[^.]+$/, '').split(/(?=[A-Z])|[_\-.]/).map(w => w.toLowerCase()).filter(w => w.length > 2));
+      const want = parts(path.basename(abs));
+      const ranked = entries.map(e => ({ e, score: [...parts(e)].filter(w => want.has(w)).length + (parts(e).has(stem) ? 2 : 0) }))
+        .filter(x => x.score > 0).sort((a, b) => b.score - a.score || a.e.localeCompare(b.e));
+      const near = ranked.map(x => x.e);
+      const show = (near.length ? near : entries).slice(0, 15);
+      const rel = path.relative(workspace, dir) || '.';
+      // A wrong extension (e.g. .cpp where the project uses .cc) also breaks find/grep globs, so name the real ones.
+      const ext = path.extname(abs);
+      const counts = new Map<string, number>();
+      for (const e of entries) { const x = path.extname(e); if (x) counts.set(x, (counts.get(x) ?? 0) + 1); }
+      const common = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([x]) => x);
+      const extNote = ext && !counts.has(ext) && common.length ? ` No ${ext} files here; this directory uses ${common.join(', ')}.` : '';
+      return `That file does not exist.${extNote} ${near.length ? 'Similar names' : 'Files'} in ${rel}/: ${show.slice(0, 10).join(', ')}. Search file contents with grep -rln '<symbol>' ${rel} rather than guessing file names.`;
+    }
+    dir = path.dirname(dir);
+  }
+  return '';
 }
