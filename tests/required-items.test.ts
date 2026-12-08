@@ -25,13 +25,13 @@ const ITEMS = '{"items":["Does the first solve change the starting tank state?",
 const isExtract = (o: StreamOptions) => o.messages[0]?.content.startsWith("List only the questions");
 const isCheck = (o: StreamOptions) => o.messages[0]?.content.startsWith("For each required item");
 
-async function run(drafts: string[], verdicts: string[]) {
+async function run(drafts: string[], verdicts: string[], request?: string) {
   const root = await mkdtemp(path.join(tmpdir(), "baton-items-"));
   try {
     const workspace = path.join(root, "ws");
     await mkdir(workspace);
     await writeFile(path.join(workspace, "tank.cc"), Array.from({ length: 40 }, (_, j) => `double Eheater_${j} = 0.0; // local, reset each call`).join("\n"));
-    const goal = "Audit tank.cc: does the first solve change the starting tank state or the reported energy?";
+    const goal = request ?? "Audit tank.cc. Does the first solve change the starting tank state? Does the first solve change the reported energy?";
     const logger = new ConversationLogger(path.join(root, "logs"));
     const provider = { id: "stub", name: "Stub", kind: "cloud" as const, source: "account" as const, baseUrl: "", apiKey: "", model: "stub" };
     const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, evidenceCheck: false, maxStepsPerTurn: 10 };
@@ -81,12 +81,42 @@ test("an unreadable verdict does not block delivery", async () => {
   assert.equal(events.find(e => e.type === "items_check")?.data.action, "unchecked");
 });
 
-test("extraction keeps the user's questions and drops method instructions", () => {
+test("a requested comparison survives while operational constraints do not", () => {
+  const question = "Could the contribution be counted twice?";
+  const comparison = "Compare the first and subsequent passes.";
+  const request = `${question} ${comparison} Read-only. Do not edit files. Cite line numbers.`;
+  assert.deepEqual(parseItems(JSON.stringify({ items: [question, comparison, "Cite line numbers."] }), request)?.map(i => i.question), [question, comparison]);
+});
+
+const mixedRequest = "What does the importer return on success and failure? Explain when the staging file is discarded. Identify which tests exercise recovery. Compare the two retry paths. Describe what happens to a partial record. Read-only. Cite file paths and lines.";
+const mixedItems = [
+  "What does the importer return on success and failure?",
+  "Explain when the staging file is discarded.",
+  "Identify which tests exercise recovery.",
+  "Compare the two retry paths.",
+  "Describe what happens to a partial record.",
+];
+
+test("the original request preserves imperative deliverables despite a partial, repetitive extraction", () => {
   const raw = JSON.stringify({ items: [
-    "Could a water heater energy contribution be lost or applied twice if the initial HVAC solve is followed by several shorter system timesteps?",
-    "Compare two cases: a ten-minute zone timestep that stays intact, and one with two five-minute steps.",
-    "Trace what happens from the HVAC manager through plant flow requests.",
-    "Read-only. Don't edit or create files.",
+    mixedItems[0], "What does the importer return on success?", "What does the importer return on failure?",
+    "Explain when the staging file is discarded.", "Cite file paths and lines.",
   ] });
-  assert.deepEqual(parseItems(raw)?.map(i => i.question), ["Could a water heater energy contribution be lost or applied twice if the initial HVAC solve is followed by several shorter system timesteps?"]);
+  assert.deepEqual(parseItems(raw, mixedRequest)?.map(i => i.question), mixedItems);
+  assert.deepEqual(parseItems('malformed', mixedRequest)?.map(i => i.question), mixedItems);
+});
+
+
+test("the completion gate sends a missing imperative deliverable back for repair", async () => {
+  const request = "Audit tank.cc. Does the first solve change the starting tank state? Identify the source that verifies the reset.";
+  const { events, guides, result } = await run(
+    ["The first solve does not change starting state (tank.cc:1).", "The starting state is not changed. The reset is verified by the local accumulator initialization (tank.cc:1)."],
+    ['{"results":[{"id":"1","status":"answered"},{"id":"2","status":"missing","gap":"The source of the reset"}]}', both], request,
+  );
+  assert.deepEqual(events.find(e => e.type === "required_items")?.data.items, [
+    { id: "1", question: "Does the first solve change the starting tank state?" },
+    { id: "2", question: "Identify the source that verifies the reset." },
+  ]);
+  assert.ok(guides.some(g => g.includes("The source of the reset")));
+  assert.equal(result.status, "done");
 });

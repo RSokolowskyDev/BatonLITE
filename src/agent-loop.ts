@@ -1461,7 +1461,7 @@ export class AgentSession {
             }
           }
           if (requiredItems.length) {
-            const raw = await this.jsonCall(checkMessages(requiredItems, finalText), signal, 800);
+            const raw = await this.jsonCall(checkMessages(requiredItems, finalText, completionGoal), signal, 800);
             if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) continue;
             const verdicts: ItemVerdict[] | undefined = raw ? parseVerdicts(raw, requiredItems) : undefined;
             const open = verdicts?.filter(v => v.status !== 'answered') ?? [];
