@@ -83,3 +83,29 @@ test("Active does not loop indefinitely on repeated incomplete answers", async (
   assert.equal(result.status, "paused");
   assert.deepEqual(events.filter(e => e.type === "completion_review").map(e => e.data.action), ["retry", "pause"]);
 });
+
+test("the per-turn step ceiling pauses a runaway turn without completing the goal", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "baton-steps-"));
+  try {
+    const workspace = path.join(root, "workspace");
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(workspace);
+    for (let i = 0; i < 6; i++) await writeFile(path.join(workspace, `f${i}.txt`), `distinct content ${i} `.repeat(20));
+    const goal = "Audit the files and report.";
+    const logger = new ConversationLogger(path.join(root, "logs"));
+    const provider = { id: "stub", name: "Stub", kind: "cloud" as const, source: "account" as const, baseUrl: "", apiKey: "", model: "stub" };
+    const config = { ...defaultConfig(), provider, supervisorMode: "off" as const, maxStepsPerTurn: 3 };
+    const { meta, dir } = await logger.createSession({ sessionId: "sess_test_steps", workspace, goal, model: "stub", targetContextLimit: 32768, charsPerToken: 3 });
+    let calls = 0;
+    const llm = new LlmClient();
+    llm.streamChat = async () => ({ content: "", finishReason: "tool_calls", toolCalls: [{ id: `r${calls}`, name: "read", arguments: { path: `f${calls++}.txt` } }] });
+    const session = new AgentSession({ sessionId: meta.sessionId, sessionDir: dir, meta, ledger: new TaskLedger(goal), config, llm, logger, sandbox: new SandboxRunner(), scheduler: new ResourcePoolScheduler(config.totalConcurrentContextBudget), emitUi: () => {} });
+    const result = await session.runTurn(goal, config, provider);
+    assert.equal(result.status, "paused");
+    assert.match(result.text, /maxStepsPerTurn \(3\)/);
+    assert.equal(calls, 3);
+    const events = (await logger.resumeSession(meta.sessionId))!.events;
+    assert.equal(events.some(e => e.type === "final"), false);
+    assert.equal(events.find(e => e.type === "turn_status")?.data.goalOutcome, "incomplete");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

@@ -50,6 +50,7 @@ export function defaultConfig(): BatonConfig {
     toolTtlDays: 14,
     maxInlineOutputChars: 2400,
     stallThreshold: 2,
+    maxStepsPerTurn: Number(process.env.BATON_MAX_STEPS_PER_TURN || 24),
     executionTimeoutMs: 30_000,
     sandboxPolicy: 'workspace-write',
     allowPython: false,

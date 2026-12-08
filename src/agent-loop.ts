@@ -1046,7 +1046,7 @@ export class AgentSession {
         /\b(audit|investigate|trace|reproduce|review|fix|test|verify|compare|implement|analyze)\b/i.test(completionGoal);
       this.workerPool.registerMain();
       if (!inputIsOriginal) this.recentTurns.push(currentInput);
-      for (let step = 1; ; step++) {
+      for (let step = 1; step <= this.config.maxStepsPerTurn; step++) {
         if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) {
           this.meta.status = 'paused';
           finalOutcomeStatus = 'aborted';
@@ -1554,6 +1554,14 @@ export class AgentSession {
           return { status: 'paused', text: msg };
         }
       }
+      // Safety ceiling reached: pause the turn; the goal is not complete.
+      this.meta.status = 'paused';
+      finalOutcomeStatus = 'paused';
+      const stepMsg = `Reached maxStepsPerTurn (${this.config.maxStepsPerTurn}). Send a follow-up message to continue.`;
+      await this.logEvent('turn_status', { status: 'paused', text: stepMsg, goalOutcome: 'incomplete' });
+      await this.logger.writeMetaAtomic(this.sessionDir, this.meta);
+      finish('paused', stepMsg);
+      return { status: 'paused', text: stepMsg };
     } catch (err) {
       if (signal.aborted) {
         this.meta.status = 'paused';

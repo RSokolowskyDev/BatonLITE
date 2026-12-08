@@ -216,7 +216,7 @@ test('adaptive turn pauses without dispatch under contention and retries after r
   } finally {release();await llm.stop();await cleanup();}
 });
 
-test('main turn runs past 24 tool steps with one progress review and delivery nudge', async () => {
+test('a raised step ceiling lets a main turn run past 24 tool steps with one progress review and delivery nudge', async () => {
   let reviews = 0;
   let steps = 0;
   const llm = mockLlm(body => {
@@ -231,7 +231,7 @@ test('main turn runs past 24 tool steps with one progress review and delivery nu
     if (steps <= 26) return { chunks: [], toolCalls: [{ name: 'bash', arguments: { command: `printf 'Distinct evidence for step ${steps}\\n'` } }] };
     return { chunks: ['FINAL: Here is the plan.'] };
   });
-  const { sess, config, dir, cleanup } = await session(await llm.start(), { supervisorMode: 'shadow' });
+  const { sess, config, dir, cleanup } = await session(await llm.start(), { supervisorMode: 'shadow', maxStepsPerTurn: 40 });
   try {
     const result = await sess.runTurn('Prepare a read-only plan.', config, { ...config.provider, kind: 'cloud', id: 'primary', name: 'Mock' });
     assert.equal(result.status, 'done');

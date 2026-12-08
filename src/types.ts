@@ -59,6 +59,8 @@ export interface BatonConfig {
   toolTtlDays: number;
   maxInlineOutputChars: number;
   stallThreshold: number;
+  /** Safety ceiling on model steps in one turn; a pause, never a goal outcome. */
+  maxStepsPerTurn: number;
   executionTimeoutMs: number;
   sandboxPolicy: SandboxPolicy;
   allowPython: boolean;
