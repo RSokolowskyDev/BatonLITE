@@ -1433,12 +1433,12 @@ export class AgentSession {
             const retry = failed && !evidenceRetried;
             await this.logEvent('evidence_check', { step, checker: review.checker, citations: review.citations.length,
               unsupportedCitations: review.unsupportedCitations.map(c => `${c.kind}:${c.text}${c.exists ? '' : ' (missing)'}`),
-              scored: review.scored.length, weakClaims: review.weakClaims, action: retry ? 'retry' : failed ? 'incomplete' : 'pass' });
+              scored: review.scored.length, weakClaims: review.weakClaims, unsettled: review.unsettledClaims.map(c => ({ claim: c.claim.slice(0, 160), label: c.label })), action: retry ? 'retry' : failed ? 'incomplete' : 'pass' });
             if (retry) {
               evidenceRetried = true;
               completionGuide = review.steer!;
               this.recentTurns.push({ role: 'assistant', content: finalText });
-              this.recentTurns.push({ role: 'user', content: `${review.steer}\nThen give the complete corrected final answer.` });
+              this.recentTurns.push({ role: 'user', content: `${review.steer}\nThen rewrite the complete final answer from the start with each of these claims fixed or removed in place. Do not list corrections, quote the old claims, or refer to an earlier draft.` });
               gapDeadline = Math.max(gapDeadline, step + 6);
               continue;
             }
