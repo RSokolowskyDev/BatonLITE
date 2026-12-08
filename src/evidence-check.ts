@@ -1,0 +1,124 @@
+import { checkCitations, type Citation } from './citation-check.ts';
+
+/**
+ * Evidence-first completion check. Before a final answer counts as complete:
+ * 1. every cited file and identifier must exist and must have been read in this run;
+ * 2. each code-level claim is scored against the tool output it relies on by a
+ *    grounded claim checker (Clef on Workers AI by default).
+ * Failures become a steering message naming the exact claim and source to re-read.
+ */
+export type ClaimScore = { claim: string; source: string; support: number };
+export type ClaimChecker = (pairs: Array<{ document: string; claim: string }>, signal?: AbortSignal) => Promise<number[]>;
+export type EvidenceReview = {
+  citations: Citation[];
+  unsupportedCitations: Citation[];
+  scored: ClaimScore[];
+  weakClaims: ClaimScore[];
+  checker: 'scored' | 'unavailable' | 'not-configured';
+  steer?: string;
+};
+
+/** Sentences that make a code-level assertion. Hedged or explicitly unverified sentences are excluded. */
+export function extractClaims(answer: string, limit = 24): string[] {
+  return answer.replace(/\|/g, '\n').split(/(?<=[.!?])\s+|\n+/)
+    .map(s => s.replace(/^[\s>*#-]+|[*`]/g, '').trim())
+    .filter(s => s.length > 30 && s.length < 400)
+    .filter(s => /\b[A-Za-z_]\w*\.(?:cc|cpp|h|hh|ts|js|py)\b|\b[a-z]+[A-Z]\w+|\b[A-Z][a-z]+[A-Z]\w+|\b\w+_\w+\b|\bline\s+\d+/.test(s))
+    .filter(s => !/\b(unverified|not read|could not|did not|cannot determine|unknown|may|might|possibly)\b/i.test(s))
+    .filter(s => /\b(is|are|was|were|has|have|does|do|resets?|saves?|restores?|computes?|calls?|sets?|returns?|accumulates?|divides?|multiplies|updates?|reads?|writes?|declares?|initiali[sz]es?|recomputes?|reuses?|counts?|depends?|equals?)\b|=/i.test(s))
+    .filter(s => !/^(?:file|files|routine|section|audit|table|figure)\b[^.]*:/i.test(s))
+    .slice(0, limit);
+}
+
+const tokens = (t: string) => new Set((t.match(/[A-Za-z_]\w{3,}/g) ?? []).map(x => x.toLowerCase()));
+
+/** The top-k observations by shared code tokens, each trimmed to its best-matching window. */
+export function topEvidence(claim: string, observations: Array<{ ref: string; text: string }>, k: number) {
+  const ct = tokens(claim);
+  return observations.map(o => ({ o, score: [...tokens(o.text)].filter(t => ct.has(t)).length }))
+    .filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, k)
+    .map(x => bestEvidence(claim, [x.o])!).filter(Boolean);
+}
+
+/** The observation that shares the most code tokens with a claim, trimmed around the best-matching region. */
+export function bestEvidence(claim: string, observations: Array<{ ref: string; text: string }>): { ref: string; text: string } | undefined {
+  const ct = tokens(claim);
+  let best: { ref: string; text: string; score: number } | undefined;
+  for (const o of observations) {
+    const score = [...tokens(o.text)].filter(t => ct.has(t)).length;
+    if (!best || score > best.score) best = { ...o, score };
+  }
+  if (!best || best.score === 0) return;
+  // Keep the window of lines with the densest overlap, so long reads stay within the checker's input.
+  const lines = best.text.split('\n');
+  if (lines.length <= 120) return { ref: best.ref, text: best.text };
+  let bestStart = 0, bestHits = -1;
+  for (let i = 0; i < lines.length; i += 20) {
+    const hits = lines.slice(i, i + 120).reduce((n, l) => n + [...tokens(l)].filter(t => ct.has(t)).length, 0);
+    if (hits > bestHits) { bestHits = hits; bestStart = i; }
+  }
+  return { ref: best.ref, text: lines.slice(bestStart, bestStart + 120).join('\n') };
+}
+
+export async function reviewEvidence(params: {
+  answer: string;
+  workspace: string;
+  observations: Array<{ ref: string; text: string }>;
+  checker?: ClaimChecker;
+  threshold?: number;
+  signal?: AbortSignal;
+}): Promise<EvidenceReview> {
+  const threshold = params.threshold ?? 0.5;
+  const observedText = params.observations.map(o => o.text).join('\n');
+  const { citations, unsupported } = await checkCitations(params.answer, params.workspace, observedText);
+  const scored: ClaimScore[] = [];
+  let checker: EvidenceReview['checker'] = params.checker ? 'unavailable' : 'not-configured';
+  if (params.checker) {
+    const claims = extractClaims(params.answer);
+    const pairs = claims.flatMap(claim => topEvidence(claim, params.observations, 3).map(ev => ({ claim, source: ev.ref, document: ev.text })));
+    if (pairs.length) {
+      try {
+        const support = await params.checker(pairs.map(({ document, claim }) => ({ document, claim })), params.signal);
+        if (support.length === pairs.length) {
+          for (const claim of claims) {
+            const mine = pairs.map((p, i) => ({ ...p, support: support[i]! })).filter(p => p.claim === claim);
+            if (!mine.length) continue;
+            const best = mine.reduce((a, b) => b.support > a.support ? b : a);
+            scored.push({ claim, source: best.source, support: best.support });
+          }
+          checker = 'scored';
+        }
+      } catch { /* the deterministic citation check still applies */ }
+    }
+  }
+  const weakClaims = scored.filter(s => s.support < threshold);
+  const parts: string[] = [];
+  if (unsupported.length) {
+    parts.push('These citations do not match the workspace or were never read in this run. Open the real source and cite it, or remove the claim:');
+    for (const c of unsupported.slice(0, 8)) parts.push(`- ${c.kind} ${c.text}: ${!c.exists ? 'does not exist in the workspace' : 'not seen in any tool output'}`);
+  }
+  if (weakClaims.length) {
+    parts.push('The claim checker found these claims are not supported by the code you read. Re-read the cited lines and correct or remove each:');
+    for (const w of weakClaims.slice(0, 6)) parts.push(`- "${w.claim.slice(0, 220)}" (support ${w.support.toFixed(2)}; evidence ${w.source})`);
+  }
+  return { citations, unsupportedCitations: unsupported, scored, weakClaims, checker, ...(parts.length ? { steer: ['Evidence check:', ...parts].join('\n') } : {}) };
+}
+
+/** Clef decision model on Cloudflare Workers AI, used as a grounded claim checker. */
+export function clefChecker(opts: { accountBase: string; apiKey: string; model?: string; timeoutMs?: number }): ClaimChecker {
+  const model = opts.model ?? '@cf/cloudflare/clef-flash';
+  return async (pairs, signal) => Promise.all(pairs.map(async ({ document, claim }) => {
+    const res = await fetch(`${opts.accountBase}/ai/run/${model}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${opts.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: { source_code: document.slice(0, 24000) },
+        questions: { supported: { type: 'noul', instructions: `Is this claim fully supported by the source code? Claim: ${claim}` } } }),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(opts.timeoutMs ?? 30000)]) : AbortSignal.timeout(opts.timeoutMs ?? 30000),
+    });
+    if (!res.ok) throw new Error(`Clef HTTP ${res.status}`);
+    const body = await res.json() as { result?: { answers?: { supported?: { noul?: number } } } };
+    const p = body.result?.answers?.supported?.noul;
+    if (typeof p !== 'number' || !Number.isFinite(p)) throw new Error('Invalid Clef response');
+    return p;
+  }));
+}

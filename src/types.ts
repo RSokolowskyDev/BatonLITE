@@ -42,6 +42,10 @@ export interface BatonConfig {
   supervisorModelDir?: string;
   /** Active mode: extract required items and check each before completing (default on). */
   requiredItemsCheck?: boolean;
+  /** Active mode: confirm citations exist and were read, and score cited claims against the evidence (default on). */
+  evidenceCheck?: boolean;
+  /** Claim checker for the evidence check. 'clef-flash' and 'clef' run on Cloudflare Workers AI; 'none' keeps only the citation check. */
+  claimChecker?: 'clef-flash' | 'clef' | 'none';
   supervisorPython?: string;
   /** Active-mode cumulative input budget per turn, in tokens. Defaults to a multiple of the context ceiling. */
   workBudgetTokens?: number;
@@ -233,6 +237,7 @@ export interface SessionEvent {
     | 'readiness_decision'
     | 'required_items'
     | 'items_check'
+    | 'evidence_check'
     | 'task_progress_review'
     | 'budget_outcome'
     | 'turn_status'

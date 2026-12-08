@@ -38,7 +38,7 @@ test("Active reaches the budget reserve, drafts without tools, and finishes", as
     const goal = "Audit the sources and report whether the value is applied twice.";
     const logger = new ConversationLogger(path.join(root, "logs"));
     const provider = { id: "stub", name: "Stub", kind: "cloud" as const, source: "account" as const, baseUrl: "", apiKey: "", model: "stub" };
-    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, requiredItemsCheck: false, workBudgetTokens: 70_000, maxStepsPerTurn: 30 };
+    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, requiredItemsCheck: false, evidenceCheck: false, workBudgetTokens: 70_000, maxStepsPerTurn: 30 };
     const { meta, dir } = await logger.createSession({ sessionId: "sess_ready", workspace, goal, model: "stub", targetContextLimit: 32768, charsPerToken: 3 });
     const toolsSeen: number[] = [];
     let i = 0;
@@ -70,7 +70,7 @@ test("Shadow and off modes never force a synthesis turn", async () => {
       const goal = "Audit a.cc and report.";
       const logger = new ConversationLogger(path.join(root, "logs"));
       const provider = { id: "stub", name: "Stub", kind: "cloud" as const, source: "account" as const, baseUrl: "", apiKey: "", model: "stub" };
-      const config = { ...defaultConfig(), provider, supervisorMode: mode, supervisorModelDir: undefined, requiredItemsCheck: false, workBudgetTokens: 1, maxStepsPerTurn: 4 };
+      const config = { ...defaultConfig(), provider, supervisorMode: mode, supervisorModelDir: undefined, requiredItemsCheck: false, evidenceCheck: false, workBudgetTokens: 1, maxStepsPerTurn: 4 };
       const { meta, dir } = await logger.createSession({ sessionId: `sess_ready_${mode}`, workspace, goal, model: "stub", targetContextLimit: 32768, charsPerToken: 3 });
       let calls = 0;
       const llm = new LlmClient();
@@ -92,7 +92,7 @@ test("Active drafts on the last step instead of pausing at the step ceiling", as
     const goal = "Audit the sources and report whether the value is applied twice.";
     const logger = new ConversationLogger(path.join(root, "logs"));
     const provider = { id: "stub", name: "Stub", kind: "cloud" as const, source: "account" as const, baseUrl: "", apiKey: "", model: "stub" };
-    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, requiredItemsCheck: false, maxStepsPerTurn: 6 };
+    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, requiredItemsCheck: false, evidenceCheck: false, maxStepsPerTurn: 6 };
     const { meta, dir } = await logger.createSession({ sessionId: "sess_ceiling", workspace, goal, model: "stub", targetContextLimit: 32768, charsPerToken: 3 });
     let i = 0;
     const llm = new LlmClient();
@@ -116,7 +116,7 @@ test("an empty synthesis reply is retried once without tools, even past the ceil
     const goal = "Audit the sources and report whether the value is applied twice.";
     const logger = new ConversationLogger(path.join(root, "logs"));
     const provider = { id: "stub", name: "Stub", kind: "cloud" as const, source: "account" as const, baseUrl: "", apiKey: "", model: "stub" };
-    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, requiredItemsCheck: false, maxStepsPerTurn: 4 };
+    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, requiredItemsCheck: false, evidenceCheck: false, maxStepsPerTurn: 4 };
     const { meta, dir } = await logger.createSession({ sessionId: "sess_empty", workspace, goal, model: "stub", targetContextLimit: 32768, charsPerToken: 3 });
     let i = 0, drafts = 0;
     const llm = new LlmClient();
@@ -141,7 +141,7 @@ test("a cut-off synthesis draft is continued without tools and delivered whole",
     const goal = "Audit the sources and report whether the value is applied twice.";
     const logger = new ConversationLogger(path.join(root, "logs"));
     const provider = { id: "stub", name: "Stub", kind: "cloud" as const, source: "account" as const, baseUrl: "", apiKey: "", model: "stub" };
-    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, requiredItemsCheck: false, maxStepsPerTurn: 4 };
+    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, requiredItemsCheck: false, evidenceCheck: false, maxStepsPerTurn: 4 };
     const { meta, dir } = await logger.createSession({ sessionId: "sess_cutoff", workspace, goal, model: "stub", targetContextLimit: 32768, charsPerToken: 3 });
     let i = 0, drafts = 0;
     const llm = new LlmClient();

@@ -1,5 +1,7 @@
 import { admitsIncomplete, reviewCompletion } from './goal-completion.ts';
 import { checkMessages, checklistGuide, extractionMessages, gapGuide, parseItems, parseVerdicts, type ItemVerdict, type RequiredItem } from './required-items.ts';
+import { clefChecker, reviewEvidence, type ClaimChecker } from './evidence-check.ts';
+import { readFile as readTextFile } from 'node:fs/promises';
 import { EvidenceNovelty, READINESS_DEFAULTS, decideReadiness, synthesisGuide } from './readiness.ts';
 import { ShadowSupervisor, localShadowJudge, supervisorGuidance } from './supervisor-shadow.ts';
 import { progressReviewMessages, parseProgressReview, type ProgressObservation } from './task-progress-review.ts';
@@ -109,6 +111,28 @@ export class AgentSession {
       this.meta.totalCompletionTokens += res.usage?.completionTokens ?? this.budgeter.estimateTextTokens(res.content);
       return stripModelReasoningTags(res.content);
     } catch { return; }
+  }
+
+  /** Clef on Workers AI, using the account and key of a configured Cloudflare provider. */
+  private claimChecker(): ClaimChecker | undefined {
+    const choice = this.config.claimChecker ?? 'clef-flash';
+    if (choice === 'none') return;
+    const cf = this.config.providerProfiles?.find(p => /api\.cloudflare\.com\/client\/v4\/accounts\/[^/]+\/ai\/v1/.test(p.baseUrl) && p.apiKey);
+    if (!cf) return;
+    return clefChecker({ accountBase: cf.baseUrl.replace(/\/ai\/v1\/?$/, ''), apiKey: cf.apiKey, model: `@cf/cloudflare/${choice}` });
+  }
+
+  /** Successful tool results since the last goal change, with full text (from the spill file when one exists). */
+  private async evidenceSince(goalChange: number) {
+    const history = (await this.logger.resumeSession(this.sessionId))?.events ?? [];
+    const out: Array<{ ref: string; text: string }> = [];
+    for (const e of history) {
+      if (e.seq <= goalChange || e.type !== 'code_exec' || e.data.exitCode !== 0) continue;
+      const spill = (e.data.spill as { spillPath?: string } | undefined)?.spillPath;
+      const text = spill ? await readTextFile(spill, 'utf8').catch(() => String(e.data.preview ?? '')) : String(e.data.preview ?? '');
+      if (text.trim().length >= 40) out.push({ ref: `events.jsonl#${e.seq}`, text });
+    }
+    return out;
   }
 
   private async checkTaskProgress(baton: BatonState, observations: ProgressObservation[], signal: AbortSignal) {
@@ -1082,6 +1106,7 @@ export class AgentSession {
         }
       }
       let itemsRetried = false;
+      let evidenceRetried = false;
       this.workerPool.registerMain();
       if (!inputIsOriginal) this.recentTurns.push(currentInput);
       for (let step = 1; step <= this.config.maxStepsPerTurn || (synthesisNext && step <= this.config.maxStepsPerTurn + 2) || step <= gapDeadline; step++) {
@@ -1381,6 +1406,36 @@ export class AgentSession {
               finalOutcomeStatus = 'paused';
               const text = `Goal ${review.decision}: not marked complete.\n\n${finalText}`;
               await this.logEvent('turn_status', { status: 'paused', text, goalOutcome: review.decision });
+              await this.logger.writeMetaAtomic(this.sessionDir, this.meta);
+              finish('paused', text);
+              return { status: 'paused', text };
+            }
+          }
+          if (supervisorMode === 'active' && reviewWorkspaceCompletion && this.config.evidenceCheck !== false && this.meta.workspace) {
+            const goalChange = (await this.logger.resumeSession(this.sessionId))?.events.findLast(e => e.type === 'goal_updated')?.seq ?? 0;
+            const evidence = await this.evidenceSince(goalChange);
+            const review = await reviewEvidence({ answer: finalText, workspace: this.meta.workspace, observations: evidence, checker: this.claimChecker(), signal });
+            if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) continue;
+            const failed = Boolean(review.steer);
+            const retry = failed && !evidenceRetried;
+            await this.logEvent('evidence_check', { step, checker: review.checker, citations: review.citations.length,
+              unsupportedCitations: review.unsupportedCitations.map(c => `${c.kind}:${c.text}${c.exists ? '' : ' (missing)'}`),
+              scored: review.scored.length, weakClaims: review.weakClaims, action: retry ? 'retry' : failed ? 'incomplete' : 'pass' });
+            if (retry) {
+              evidenceRetried = true;
+              completionGuide = review.steer!;
+              this.recentTurns.push({ role: 'assistant', content: finalText });
+              this.recentTurns.push({ role: 'user', content: `${review.steer}\nThen give the complete corrected final answer.` });
+              gapDeadline = Math.max(gapDeadline, step + 6);
+              continue;
+            }
+            if (failed) {
+              this.recentTurns.push({ role: 'assistant', content: finalText });
+              this.meta.status = 'paused';
+              finalOutcomeStatus = 'paused';
+              const text = `Goal incomplete: the answer still cites missing or unsupported evidence after one correction.\n\n${review.steer}\n\n${finalText}`;
+              await this.logEvent('turn_status', { status: 'paused', text, goalOutcome: 'incomplete' });
+              await this.logEvent('final', { text: finalText, goalOutcome: 'incomplete' });
               await this.logger.writeMetaAtomic(this.sessionDir, this.meta);
               finish('paused', text);
               return { status: 'paused', text };

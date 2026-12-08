@@ -22,7 +22,7 @@ test("item parsing rejects malformed or oversized lists", () => {
 });
 
 const ITEMS = '{"items":["Does the first solve change the starting tank state?","Does the first solve change the reported energy?"]}';
-const isExtract = (o: StreamOptions) => o.messages[0]?.content.startsWith("List the distinct questions");
+const isExtract = (o: StreamOptions) => o.messages[0]?.content.startsWith("List only the questions");
 const isCheck = (o: StreamOptions) => o.messages[0]?.content.startsWith("For each required item");
 
 async function run(drafts: string[], verdicts: string[]) {
@@ -34,7 +34,7 @@ async function run(drafts: string[], verdicts: string[]) {
     const goal = "Audit tank.cc: does the first solve change the starting tank state or the reported energy?";
     const logger = new ConversationLogger(path.join(root, "logs"));
     const provider = { id: "stub", name: "Stub", kind: "cloud" as const, source: "account" as const, baseUrl: "", apiKey: "", model: "stub" };
-    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, maxStepsPerTurn: 10 };
+    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, evidenceCheck: false, maxStepsPerTurn: 10 };
     const { meta, dir } = await logger.createSession({ sessionId: "sess_items", workspace, goal, model: "stub", targetContextLimit: 32768, charsPerToken: 3 });
     let reads = 0, d = 0, v = 0;
     const guides: string[] = [];
@@ -79,4 +79,14 @@ test("an unreadable verdict does not block delivery", async () => {
   const { result, events } = await run(["Both settled (tank.cc:1)."], ["not json"]);
   assert.equal(result.status, "done");
   assert.equal(events.find(e => e.type === "items_check")?.data.action, "unchecked");
+});
+
+test("extraction keeps the user's questions and drops method instructions", () => {
+  const raw = JSON.stringify({ items: [
+    "Could a water heater energy contribution be lost or applied twice if the initial HVAC solve is followed by several shorter system timesteps?",
+    "Compare two cases: a ten-minute zone timestep that stays intact, and one with two five-minute steps.",
+    "Trace what happens from the HVAC manager through plant flow requests.",
+    "Read-only. Don't edit or create files.",
+  ] });
+  assert.deepEqual(parseItems(raw)?.map(i => i.question), ["Could a water heater energy contribution be lost or applied twice if the initial HVAC solve is followed by several shorter system timesteps?"]);
 });
