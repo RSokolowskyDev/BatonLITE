@@ -54,3 +54,31 @@ test('logical || in code is not split as a table separator', () => {
   const claims = extractClaims('The stepwise canBacktrack is backTrackable.size() > 1 || i != iMandatory in repairCurrentRoute.');
   assert.deepEqual(claims, ['The stepwise canBacktrack is backTrackable.size() > 1 || i != iMandatory in repairCurrentRoute.']);
 });
+
+
+test('a fenced source excerpt is evidence, not another proposition sent to Clef', async () => {
+  const snippet = '    return this.read_buffer(input, options);';
+  const document = ['function load_records(input, options) {', snippet, '}'].join('\n');
+  const answer = ['The load_records function returns what read_buffer returns.', '```js', snippet, '```'].join('\n');
+  const seen: string[] = [];
+  const review = await reviewEvidence({ answer, workspace: '/nonexistent', observations: [{ ref: 'r1', text: document }],
+    checker: async pairs => pairs.map(({ claim }) => { seen.push(claim); return claim.includes('this.read_buffer') ? 0.01 : 0.99; }),
+  });
+  assert.deepEqual(seen, ['The load_records function returns what read_buffer returns.']);
+  assert.equal(review.weakClaims.length, 0);
+});
+
+test('negative behavioral assertions are checked, but uncertainty is not asserted fact', async () => {
+  const claim = 'The cancel_pending path did not resume the queued request.';
+  const review = await reviewEvidence({
+    answer: claim + ' I could not verify whether cancel_pending resumes other requests.',
+    workspace: '/nonexistent',
+    observations: [{ ref: 'r1', text: 'function cancel_pending(request) { resume_request(request); }' }],
+    checker: async pairs => {
+      assert.deepEqual(pairs.map(p => p.claim), [claim]);
+      return [{ supported: 0.01, contradicted: 0.97, not_shown: 0.01, not_checkable: 0.01 }];
+    },
+  });
+  assert.deepEqual(review.weakClaims.map(c => c.claim), [claim]);
+  assert.equal(review.checker, 'scored');
+});

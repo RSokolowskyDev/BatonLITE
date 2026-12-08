@@ -36,12 +36,13 @@ export function isQuotedCorrection(s: string): boolean {
 
 /** Sentences that make a code-level assertion. Hedged or explicitly unverified sentences are excluded. */
 export function extractClaims(answer: string, limit = 24): string[] {
-  return answer.replace(/(?<!\|)\|(?!\|)/g, '\n').split(/(?<=[.!?])\s+|\n+/)
+  const prose = answer.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[~`]*[ \t]*$|(?![\s\S]))/gm, '\n');
+  return prose.replace(/(?<!\|)\|(?!\|)/g, '\n').split(/(?<=[.!?])\s+|\n+/)
     .map(s => s.replace(/^[\s>*#-]+|`|\*(?!(?<=\s\*)\s)(?<![\d)]\s*\*)/g, '').trim())
     .filter(s => s.length > 30 && s.length < 400)
     .filter(s => /\b[A-Za-z_]\w*\.(?:cc|cpp|h|hh|ts|js|py)\b|\b[a-z]+[A-Z]\w+|\b[A-Z][a-z]+[A-Z]\w+|\b\w+_\w+\b|\bline\s+\d+/.test(s))
-    .filter(s => !/\b(unverified|not read|could not|did not|cannot determine|unknown|may|might|possibly)\b/i.test(s))
-    .filter(s => /\b(is|are|was|were|has|have|does|do|resets?|saves?|restores?|computes?|calls?|sets?|returns?|accumulates?|divides?|multiplies|updates?|reads?|writes?|declares?|initiali[sz]es?|recomputes?|reuses?|counts?|depends?|equals?)\b|=/i.test(s))
+    .filter(s => !/\b(unverified|not read|(?:could not|did not|cannot) (?:verify|determine|confirm|inspect)|unknown|may|might|possibly)\b/i.test(s))
+    .filter(s => /\b(is|are|was|were|has|have|does|do|did|resets?|saves?|restores?|computes?|calls?|sets?|returns?|accumulates?|divides?|multiplies|updates?|reads?|writes?|declares?|initiali[sz]es?|recomputes?|reuses?|counts?|depends?|equals?)\b|=/i.test(s))
     .filter(s => !/^(?:file|files|routine|section|audit|table|figure)\b[^.]*:/i.test(s))
     // A correction that quotes an earlier claim is not a new assertion; scoring it re-flags the retracted claim.
     .filter(s => !isQuotedCorrection(s))
