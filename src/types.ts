@@ -40,6 +40,8 @@ export interface BatonConfig {
   /** Legacy per-turn override. */
   supervisorShadow?: boolean;
   supervisorModelDir?: string;
+  /** Active mode: extract required items and check each before completing (default on). */
+  requiredItemsCheck?: boolean;
   supervisorPython?: string;
   /** Active-mode cumulative input budget per turn, in tokens. Defaults to a multiple of the context ceiling. */
   workBudgetTokens?: number;
@@ -183,6 +185,8 @@ export interface SessionMeta {
   promptCache?: { arm: PromptCacheArm; assignment: 'random' | 'manual' };
   promptCacheSamples?: PromptCacheSample[];
   distilledRequest?: { goal: string; brief: string };
+  /** Required items for the ledger-based completion check, tied to a goal version. */
+  requiredItems?: { goalVersion: number; items: Array<{ id: string; question: string }> };
   sessionId: string;
   workspace: string | null;
   workspaceSlug: string;
@@ -227,6 +231,8 @@ export interface SessionEvent {
     | 'evidence_review'
     | 'completion_review'
     | 'readiness_decision'
+    | 'required_items'
+    | 'items_check'
     | 'task_progress_review'
     | 'budget_outcome'
     | 'turn_status'

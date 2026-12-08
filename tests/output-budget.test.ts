@@ -270,7 +270,7 @@ for (const kind of ['cloud', 'local'] as const) test(`active supervisor guides a
   const llm = mockLlm((_body, call) => call === 1
     ? { chunks: [], toolCalls: [{ name: 'bash', arguments: { command: "printf 'replay behavior failed'; exit 1" } }] }
     : { chunks: ['FINAL: Check finished.'] });
-  const { sess, config, dir, cleanup } = await session(await llm.start(), { supervisorMode: 'active', testGoal: 'Verify the replay behavior' });
+  const { sess, config, dir, cleanup } = await session(await llm.start(), { supervisorMode: 'active', requiredItemsCheck: false, testGoal: 'Verify the replay behavior' });
   try {
     const worker = path.join(dir, 'mock-python');
     await writeFile(worker, `#!/bin/sh\nIFS= read -r input\nprintf '%s\\n' '[{"label":"contradiction","confidence":0.99}]'\n`);

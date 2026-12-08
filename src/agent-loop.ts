@@ -1,4 +1,5 @@
 import { admitsIncomplete, reviewCompletion } from './goal-completion.ts';
+import { checkMessages, checklistGuide, extractionMessages, gapGuide, parseItems, parseVerdicts, type ItemVerdict, type RequiredItem } from './required-items.ts';
 import { EvidenceNovelty, READINESS_DEFAULTS, decideReadiness, synthesisGuide } from './readiness.ts';
 import { ShadowSupervisor, localShadowJudge, supervisorGuidance } from './supervisor-shadow.ts';
 import { progressReviewMessages, parseProgressReview, type ProgressObservation } from './task-progress-review.ts';
@@ -101,6 +102,15 @@ export class AgentSession {
       } finally { release(); }
     });
   }
+  private async jsonCall(messages: ChatMessage[], signal: AbortSignal, maxTokens = 1200) {
+    try {
+      const res = await this.mainCall({ provider: this.activeProvider, messages, maxTokens, temperature: 0, signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]) });
+      this.meta.totalPromptTokens += res.usage?.promptTokens ?? this.budgeter.estimateMessagesTokens(messages);
+      this.meta.totalCompletionTokens += res.usage?.completionTokens ?? this.budgeter.estimateTextTokens(res.content);
+      return stripModelReasoningTags(res.content);
+    } catch { return; }
+  }
+
   private async checkTaskProgress(baton: BatonState, observations: ProgressObservation[], signal: AbortSignal) {
     const revision = baton.getRevision();
     const messages = progressReviewMessages(baton.getGoal(), this.ledger.getActiveTask()?.step ?? '', observations);
@@ -803,6 +813,7 @@ export class AgentSession {
     let synthesisUsed = false;
     let synthesisEmptyRetried = false;
     let synthesisPartial = '';
+    let gapDeadline = 0;
     const supervisor = supervisorMode !== 'off' ? new ShadowSupervisor({ session: this.sessionId, dir: this.sessionDir,
       judge: completionJudge,
     }) : undefined;
@@ -1057,9 +1068,23 @@ export class AgentSession {
       const completionGoal = workingGoalVersion === 1 ? original : baton.getGoal();
       const reviewWorkspaceCompletion = supervisorMode !== 'off' && this.meta.workspace !== null &&
         /\b(audit|investigate|trace|reproduce|review|fix|test|verify|compare|implement|analyze)\b/i.test(completionGoal);
+      let requiredItems: RequiredItem[] = [];
+      if (supervisorMode === 'active' && reviewWorkspaceCompletion && this.config.requiredItemsCheck !== false) {
+        if (this.meta.requiredItems?.goalVersion === workingGoalVersion) requiredItems = this.meta.requiredItems.items;
+        else {
+          const raw = await this.jsonCall(extractionMessages(completionGoal), signal, 600);
+          requiredItems = raw ? parseItems(raw) ?? [] : [];
+          if (requiredItems.length) {
+            this.meta.requiredItems = { goalVersion: workingGoalVersion, items: requiredItems };
+            await this.logEvent('required_items', { goalVersion: workingGoalVersion, items: requiredItems });
+            await this.logger.writeMetaAtomic(this.sessionDir, this.meta);
+          }
+        }
+      }
+      let itemsRetried = false;
       this.workerPool.registerMain();
       if (!inputIsOriginal) this.recentTurns.push(currentInput);
-      for (let step = 1; step <= this.config.maxStepsPerTurn || (synthesisNext && step <= this.config.maxStepsPerTurn + 2); step++) {
+      for (let step = 1; step <= this.config.maxStepsPerTurn || (synthesisNext && step <= this.config.maxStepsPerTurn + 2) || step <= gapDeadline; step++) {
         if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) {
           this.meta.status = 'paused';
           finalOutcomeStatus = 'aborted';
@@ -1090,7 +1115,7 @@ export class AgentSession {
             stateSummary: [this.stateSummary ? `Unverified execution brief: ${this.stateSummary}` : '', bundle.currentState.drift,
               ...bundle.currentState.entries.slice(-5).map(entry => `${entry.verified ? 'Verified' : 'Assumption'}: ${entry.fact} (${entry.evidenceRefs.join(', ')})`),
             ].filter(Boolean).join('\n'),
-            guideBlock: [this.guideBlock, completionGuide, progressReminder, (bundle.goalVersion === 1 && bundle.foundation.canonicalGoal.text !== baton.getOriginalRequest() ? `Session label v1, checkpoint ${bundle.revision} (may be abbreviated; the original request is authoritative): ${bundle.foundation.canonicalGoal.text}` : `Canonical goal v${bundle.goalVersion}, checkpoint ${bundle.revision}: ${bundle.foundation.canonicalGoal.text}`),
+            guideBlock: [this.guideBlock, requiredItems.length ? checklistGuide(requiredItems) : '', completionGuide, progressReminder, (bundle.goalVersion === 1 && bundle.foundation.canonicalGoal.text !== baton.getOriginalRequest() ? `Session label v1, checkpoint ${bundle.revision} (may be abbreviated; the original request is authoritative): ${bundle.foundation.canonicalGoal.text}` : `Canonical goal v${bundle.goalVersion}, checkpoint ${bundle.revision}: ${bundle.foundation.canonicalGoal.text}`),
               `Assignment: ${JSON.stringify(bundle.assignment)}. Full history: ${path.join(this.sessionDir, 'events.jsonl')}`,
               bundle.history.refs.length ? `History refs: ${JSON.stringify(bundle.history.refs.slice(-8))}` : '',
             ].filter(Boolean).join('\n'),
@@ -1361,6 +1386,34 @@ export class AgentSession {
               return { status: 'paused', text };
             }
           }
+          if (requiredItems.length) {
+            const raw = await this.jsonCall(checkMessages(requiredItems, finalText), signal, 800);
+            if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) continue;
+            const verdicts: ItemVerdict[] | undefined = raw ? parseVerdicts(raw, requiredItems) : undefined;
+            const open = verdicts?.filter(v => v.status !== 'answered') ?? [];
+            // One bounded return to close named gaps; tools stay available so it can read the missing code.
+            const retry = open.length > 0 && !itemsRetried && step < this.config.maxStepsPerTurn + 2;
+            await this.logEvent('items_check', { step, verdicts: verdicts ?? null, action: !verdicts ? 'unchecked' : retry ? 'retry' : open.length ? 'incomplete' : 'complete' });
+            if (retry) {
+              itemsRetried = true;
+              completionGuide = gapGuide(requiredItems, verdicts!);
+              this.recentTurns.push({ role: 'assistant', content: finalText });
+              this.recentTurns.push({ role: 'user', content: completionGuide });
+              gapDeadline = step + 6;
+              continue;
+            }
+            if (open.length) {
+              this.recentTurns.push({ role: 'assistant', content: finalText });
+              this.meta.status = 'paused';
+              finalOutcomeStatus = 'paused';
+              const text = `Goal incomplete: ${open.length} required item(s) not settled.\n\n${finalText}`;
+              await this.logEvent('turn_status', { status: 'paused', text, goalOutcome: 'incomplete' });
+              await this.logEvent('final', { text: finalText, goalOutcome: 'incomplete' });
+              await this.logger.writeMetaAtomic(this.sessionDir, this.meta);
+              finish('paused', text);
+              return { status: 'paused', text };
+            }
+          }
           this.recentTurns.push({ role: 'assistant', content: cleanedAssistant || finalText });
           this.ledger.markDone(this.ledger.getActiveTask()?.id, finalText);
           await this.syncChecklist();
@@ -1539,6 +1592,7 @@ export class AgentSession {
 
         if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) continue;
         if (changedWorkspace) { evidenceSteps = 0; progressEvidence.length = 0; progressReminder = ''; }
+        if (gapDeadline && step >= gapDeadline - 1 && !synthesisNext) { synthesisNext = true; continue; }
         if (supervisorMode === 'active' && !synthesisUsed && gatheredEvidence && reviewWorkspaceCompletion) {
           const workBudget = this.config.workBudgetTokens ?? contextLimit * READINESS_DEFAULTS.budgetWindows;
           const decision = step >= this.config.maxStepsPerTurn - 1 ? { action: 'draft' as const, reason: 'step-ceiling' as const } : decideReadiness({
