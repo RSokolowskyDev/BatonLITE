@@ -1527,7 +1527,7 @@ export class AgentSession {
         if (changedWorkspace) { evidenceSteps = 0; progressEvidence.length = 0; progressReminder = ''; }
         if (supervisorMode === 'active' && !synthesisUsed && gatheredEvidence && reviewWorkspaceCompletion) {
           const workBudget = this.config.workBudgetTokens ?? contextLimit * READINESS_DEFAULTS.budgetWindows;
-          const decision = decideReadiness({
+          const decision = step >= this.config.maxStepsPerTurn - 1 ? { action: 'draft' as const, reason: 'step-ceiling' as const } : decideReadiness({
             compactions: Math.max(0, this.meta.resets - startResets),
             redundancy: novelty.recentRedundancy(READINESS_DEFAULTS.window),
             spentInputTokens: Math.max(0, this.meta.totalPromptTokens - startPromptTokens),

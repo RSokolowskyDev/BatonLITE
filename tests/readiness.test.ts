@@ -82,3 +82,27 @@ test("Shadow and off modes never force a synthesis turn", async () => {
     } finally { await rm(root, { recursive: true, force: true }); }
   }
 });
+
+test("Active drafts on the last step instead of pausing at the step ceiling", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "baton-ready-"));
+  try {
+    const workspace = path.join(root, "ws");
+    await mkdir(workspace);
+    for (let i = 0; i < 8; i++) await writeFile(path.join(workspace, `f${i}.cc`), Array.from({ length: 30 }, (_, j) => `int sym_${i}_${j} = compute_${j}(state);`).join("\n"));
+    const goal = "Audit the sources and report whether the value is applied twice.";
+    const logger = new ConversationLogger(path.join(root, "logs"));
+    const provider = { id: "stub", name: "Stub", kind: "cloud" as const, source: "account" as const, baseUrl: "", apiKey: "", model: "stub" };
+    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, maxStepsPerTurn: 6 };
+    const { meta, dir } = await logger.createSession({ sessionId: "sess_ceiling", workspace, goal, model: "stub", targetContextLimit: 32768, charsPerToken: 3 });
+    let i = 0;
+    const llm = new LlmClient();
+    llm.streamChat = async opts => opts.tools?.length
+      ? { content: "", finishReason: "tool_calls", toolCalls: [{ id: `r${i}`, name: "read", arguments: { path: `f${i++ % 8}.cc` } }] }
+      : { content: "Applied once (f0.cc:1); f7.cc not reviewed.", finishReason: "stop" };
+    const session = new AgentSession({ sessionId: meta.sessionId, sessionDir: dir, meta, ledger: new TaskLedger(goal), config, llm, logger, sandbox: new SandboxRunner(), scheduler: new ResourcePoolScheduler(config.totalConcurrentContextBudget), emitUi: () => {} });
+    const result = await session.runTurn(goal, config, provider);
+    assert.equal(result.status, "done");
+    const events = (await logger.resumeSession(meta.sessionId))!.events;
+    assert.equal(events.find(e => e.type === "readiness_decision")?.data.reason, "step-ceiling");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
