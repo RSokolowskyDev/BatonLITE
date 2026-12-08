@@ -1,3 +1,4 @@
+import type { LlmClient } from './llm-client.ts';
 import type { BatonConfig, ProviderConfig, ProviderProfile } from './types.ts';
 
 export function providerKind(baseUrl: string): ProviderProfile['kind'] {
@@ -62,8 +63,36 @@ export function parseProfile(body: Record<string, unknown>, id: string, config: 
   const sameOrigin = previous && new URL(previous.baseUrl).origin === url.origin;
   return {
     id, name, baseUrl, model, kind: body.kind, contextLimit,
+    groupId: sameOrigin ? previous.groupId : undefined,
+    modelLabel: sameOrigin && previous.model === model ? previous.modelLabel : undefined,
     apiKey: typeof body.apiKey === 'string' ? body.apiKey.trim() : sameOrigin ? previous.apiKey : '',
     headers: sameOrigin && previous.headers ? Object.fromEntries(Object.entries(previous.headers).filter(([key]) =>
       typeof body.apiKey !== 'string' || key.toLowerCase() !== 'authorization')) : undefined,
   };
+}
+
+export function isNvidiaHostedEndpoint(baseUrl: string): boolean {
+  return baseUrl.replace(/\/+$/, '') === 'https://integrate.api.nvidia.com/v1';
+}
+
+// NVIDIA's /models listing does not establish access for this key, or even
+// that a model supports streaming chat. Probe the same transport as a turn.
+export async function testNvidiaChat(provider: ProviderConfig, llm: Pick<LlmClient, 'streamChat'>) {
+  try {
+    const result = await llm.streamChat({
+      provider,
+      messages: [{ role: 'user', content: 'Reply with just OK.' }],
+      maxTokens: 256,
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (result.finishReason === 'aborted') return { ok: false, error: 'NVIDIA chat timed out. Try again later.' };
+    if (!result.content.trim()) return { ok: false, error: 'NVIDIA returned no text for this chat model.' };
+    return { ok: true, testedModel: provider.model };
+  } catch (err) {
+    const statusCode = Number(/^Provider returned HTTP (\d{3})\./.exec(err instanceof Error ? err.message : '')?.[1]);
+    if (statusCode === 401 || statusCode === 403) return { ok: false, error: `NVIDIA rejected access (HTTP ${statusCode}). Check your API key and model access.` };
+    if (statusCode === 404 || statusCode === 410) return { ok: false, error: `This chat model is not available to this NVIDIA connection (HTTP ${statusCode}).` };
+    if (statusCode === 429 || statusCode === 503) return { ok: false, error: `NVIDIA is throttling requests or at capacity (HTTP ${statusCode}). Try again later.` };
+    return { ok: false, error: statusCode ? `NVIDIA chat returned HTTP ${statusCode}.` : 'Could not reach NVIDIA chat.' };
+  }
 }

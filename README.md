@@ -9,6 +9,8 @@ Run `npm start` with Node.js 24 or later, then open <http://127.0.0.1:4173>. On 
 - Open the picker beside Send, choose a provider on the left, then pick one of its models on the right. The search field can also find models across all providers. The next message in that session uses the selected provider; a running turn is not interrupted. Your conversation, workspace, and tools stay with the session. Local and cloud providers use the same permissions, tool bridge, token estimator, and agent loop.
 - Open **Session details** at the top right to see context usage, the progress ledger, and recovery activity. Tool scripts and results are collapsed in the transcript.
 
+For NVIDIA's hosted API (`https://integrate.api.nvidia.com/v1`), use **Test connection** to check the selected model with your NVIDIA key. BatonLITE sends a short streaming chat request; the public model list alone does not confirm chat support or access for your key. This test counts toward NVIDIA's request limits. OpenRouter `:free` models are separate profiles with separate limits.
+
 Provider profiles live in `config.json` under `BATON_HOME`. By default BatonLITE uses an existing project-local `.baton-data` migration, otherwise `~/.baton`. Existing default, recovery, and advisor configuration still applies. A cloud provider, including one configured for recovery or advice, can receive conversation and workspace context.
 
 Run `npm test` for the test suite.

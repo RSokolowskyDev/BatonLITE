@@ -17,7 +17,7 @@ import { AgentSession, type UiEventPayload } from './agent-loop.ts';
 import { getBatonHome, loadConfig, saveConfig } from './config.ts';
 import { LlmClient } from './llm-client.ts';
 import { ConversationLogger } from './logger.ts';
-import { defaultProviderId, listProviders, parseProfile, providerCatalog } from './providers.ts';
+import { defaultProviderId, isNvidiaHostedEndpoint, listProviders, parseProfile, providerCatalog, testNvidiaChat } from './providers.ts';
 import { TaskLedger } from './progress-ledger.ts';
 import { SandboxRunner } from './sandbox.ts';
 import { ResourcePoolScheduler } from './subagents.ts';
@@ -456,6 +456,10 @@ export async function startBatonServer(overrides?: Partial<BatonConfig>, runtime
           testProfile = parseProfile(body, existingId ?? 'test', config, previous);
         } catch (err) {
           sendJson(res, 400, { error: err instanceof Error ? err.message : 'Invalid provider.' });
+          return;
+        }
+        if (isNvidiaHostedEndpoint(testProfile.baseUrl)) {
+          sendJson(res, 200, await testNvidiaChat(testProfile, llm));
           return;
         }
         const modelsUrl = `${testProfile.baseUrl.replace(/\/+$/, '')}/models`;

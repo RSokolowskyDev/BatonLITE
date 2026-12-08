@@ -1146,7 +1146,7 @@ $('test-provider').onclick = async () => {
       status.textContent = 'Connection failed: ' + (res.error || 'HTTP ' + res.statusCode);
       return;
     }
-    const parts = ['Connected (HTTP ' + res.statusCode + ')'];
+    const parts = [res.testedModel ? 'Streaming chat verified: ' + res.testedModel : 'Connected (HTTP ' + res.statusCode + ')'];
     if (res.loaded) parts.push('LM Studio loaded: ' + res.loaded.model + ' @ ' + res.loaded.contextLength.toLocaleString() + ' tok');
     if (res.recommendedContext) parts.push('RAM recommendation: ' + res.recommendedContext.toLocaleString() + ' tok (' + res.recommendationReason + ')');
     if (res.modelsFound?.length) parts.push('Models: ' + res.modelsFound.join(', '));
