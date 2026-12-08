@@ -631,6 +631,13 @@ export class AgentSession {
     };
   }
 
+  /** Full durable goal for briefs: the original request until the goal is revised. */
+  private briefGoal(): string {
+    const baton = this.baton;
+    if (!baton) return this.ledger.getGoal();
+    return baton.getGoalVersion() === 1 ? baton.getOriginalRequest() : baton.getGoal();
+  }
+
   private async performWindowReset(
     reason: string,
     extraState?: string,
@@ -653,7 +660,7 @@ export class AgentSession {
       const briefMessages = (turns: string[]): ChatMessage[] => [
         { role: 'system', content: compactSys },
         { role: 'user', content: [
-          `GOAL: ${this.ledger.getGoal()}`,
+          `GOAL (verbatim; not truncated): ${this.briefGoal()}`,
           this.stateSummary ? `PRIOR_BRIEF (unverified):\n${this.stateSummary}` : '',
           'Excerpts only; full uncompacted evidence remains in the session history.',
           `RECENT_TURNS:\n${turns.join('\n')}`,
@@ -706,7 +713,6 @@ export class AgentSession {
           })
           .join('\n');
         this.stateSummary = [
-          `TASK: ${this.ledger.getGoal()}`,
           this.stateSummary ? this.stateSummary.slice(-600) : '',
           `RECENT:\n${fallbackBullets}`,
         ]
@@ -1074,7 +1080,7 @@ export class AgentSession {
             stateSummary: [this.stateSummary ? `Unverified execution brief: ${this.stateSummary}` : '', bundle.currentState.drift,
               ...bundle.currentState.entries.slice(-5).map(entry => `${entry.verified ? 'Verified' : 'Assumption'}: ${entry.fact} (${entry.evidenceRefs.join(', ')})`),
             ].filter(Boolean).join('\n'),
-            guideBlock: [this.guideBlock, completionGuide, progressReminder, `Canonical goal v${bundle.goalVersion}, checkpoint ${bundle.revision}: ${bundle.foundation.canonicalGoal.text}`,
+            guideBlock: [this.guideBlock, completionGuide, progressReminder, (bundle.goalVersion === 1 && bundle.foundation.canonicalGoal.text !== baton.getOriginalRequest() ? `Session label v1, checkpoint ${bundle.revision} (may be abbreviated; the original request is authoritative): ${bundle.foundation.canonicalGoal.text}` : `Canonical goal v${bundle.goalVersion}, checkpoint ${bundle.revision}: ${bundle.foundation.canonicalGoal.text}`),
               `Assignment: ${JSON.stringify(bundle.assignment)}. Full history: ${path.join(this.sessionDir, 'events.jsonl')}`,
               bundle.history.refs.length ? `History refs: ${JSON.stringify(bundle.history.refs.slice(-8))}` : '',
             ].filter(Boolean).join('\n'),
