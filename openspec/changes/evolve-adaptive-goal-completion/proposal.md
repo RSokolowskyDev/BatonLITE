@@ -24,4 +24,4 @@ The harness needs to recognize when the agent is close enough to answer, reserve
 - New capabilities: `goal-completion`, `command-approval`.
 - Affected code: `src/agent-loop.ts`, `src/progress-ledger.ts`, `src/baton-state.ts`, `src/task-progress-review.ts`, `src/goal-completion.ts`, `src/supervisor-shadow.ts`, `src/pi-tools.ts`.
 - Builds on the uncommitted completion guard (`src/goal-completion.ts`, `tests/goal-completion.test.ts`) and on `experiment-task-supervisor-evidence`. Calibration numbers in this proposal are starting points to be replaced by replay results.
-- Not a DSH change. Any claim about DSH requires testing in DSH.
+- Scope is BatonLITE only.
