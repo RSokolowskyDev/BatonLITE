@@ -131,3 +131,27 @@ test("an empty synthesis reply is retried once without tools, even past the ceil
     assert.match(result.text, /Applied once/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("a cut-off synthesis draft is continued without tools and delivered whole", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "baton-ready-"));
+  try {
+    const workspace = path.join(root, "ws");
+    await mkdir(workspace);
+    for (let i = 0; i < 6; i++) await writeFile(path.join(workspace, `f${i}.cc`), Array.from({ length: 30 }, (_, j) => `int sym_${i}_${j} = compute_${j}(state);`).join("\n"));
+    const goal = "Audit the sources and report whether the value is applied twice.";
+    const logger = new ConversationLogger(path.join(root, "logs"));
+    const provider = { id: "stub", name: "Stub", kind: "cloud" as const, source: "account" as const, baseUrl: "", apiKey: "", model: "stub" };
+    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, maxStepsPerTurn: 4 };
+    const { meta, dir } = await logger.createSession({ sessionId: "sess_cutoff", workspace, goal, model: "stub", targetContextLimit: 32768, charsPerToken: 3 });
+    let i = 0, drafts = 0;
+    const llm = new LlmClient();
+    llm.streamChat = async opts => {
+      if (opts.tools?.length) return { content: "", finishReason: "tool_calls", toolCalls: [{ id: `r${i}`, name: "read", arguments: { path: `f${i++ % 6}.cc` } }] };
+      return ++drafts === 1 ? { content: "Part one: applied once (f0.cc:1). ", finishReason: "length" } : { content: "Part two: f5.cc agrees.", finishReason: "stop" };
+    };
+    const session = new AgentSession({ sessionId: meta.sessionId, sessionDir: dir, meta, ledger: new TaskLedger(goal), config, llm, logger, sandbox: new SandboxRunner(), scheduler: new ResourcePoolScheduler(config.totalConcurrentContextBudget), emitUi: () => {} });
+    const result = await session.runTurn(goal, config, provider);
+    assert.equal(result.status, "done");
+    assert.match(result.text, /Part one[\s\S]*Part two/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

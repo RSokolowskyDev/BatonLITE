@@ -802,6 +802,7 @@ export class AgentSession {
     let synthesisNext = false;
     let synthesisUsed = false;
     let synthesisEmptyRetried = false;
+    let synthesisPartial = '';
     const supervisor = supervisorMode !== 'off' ? new ShadowSupervisor({ session: this.sessionId, dir: this.sessionDir,
       judge: completionJudge,
     }) : undefined;
@@ -1270,6 +1271,8 @@ export class AgentSession {
         if (response.finishReason === 'length') {
           await this.logEvent('reply_cut_off', { step, content: cleanedAssistant || response.content });
           if (truncatedRetries++ < 2) {
+            // A cut-off draft keeps its text; the continuation is another tool-free drafting turn.
+            if (synthesisStep && cleanedAssistant.trim()) { synthesisPartial += cleanedAssistant; synthesisNext = true; }
             this.recentTurns.push({ role: 'assistant', content: cleanedAssistant || response.content });
             this.recentTurns.push({ role: 'user', content: 'Continue exactly where it stopped. The previous response hit maxTokens; its incomplete tool calls were not executed. Complete the answer or emit a complete tool call.' });
             continue;
@@ -1323,15 +1326,16 @@ export class AgentSession {
             continue;
           }
 
-          const finalText = cleanedAssistant.replace(/^FINAL:\s*/i, '').trim() || 'Done.';
-          if (reviewWorkspaceCompletion && (completionJudge || admitsIncomplete(cleanedAssistant))) {
+          const finalText = (synthesisPartial + cleanedAssistant).replace(/^FINAL:\s*/i, '').trim() || 'Done.';
+          synthesisPartial = '';
+          if (reviewWorkspaceCompletion && (completionJudge || admitsIncomplete(finalText))) {
             // Read the durable tool trail, not only the surviving context window.
             const history = (await this.logger.resumeSession(this.sessionId))?.events ?? [];
             const goalChange = history.findLast(event => event.type === 'goal_updated')?.seq ?? 0;
             const observations = history.filter(event => event.seq > goalChange && event.type === 'code_exec' &&
               event.data.exitCode === 0 && typeof event.data.preview === 'string' &&
               event.data.preview.trim().length >= 80 && !event.data.preview.startsWith('(exit ')).slice(-12).reverse();
-            const review = await reviewCompletion(cleanedAssistant, observations.map(event => String(event.data.preview).slice(0, 440)), completionJudge);
+            const review = await reviewCompletion(finalText, observations.map(event => String(event.data.preview).slice(0, 440)), completionJudge);
             if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) continue;
             const intervene = supervisorMode === 'active' && review.decision !== 'no-objection';
             const retry = intervene && review.decision === 'incomplete' && observations.length > 0 &&
