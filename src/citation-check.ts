@@ -20,14 +20,18 @@ function isCodeIdentifier(id: string): boolean {
 
 export function extractCitations(answer: string): { files: string[]; symbols: string[] } {
   const files = new Set<string>(), symbols = new Set<string>();
-  for (const m of answer.matchAll(FILE_RE)) files.add(m[1]!);
-  for (const m of answer.matchAll(SYMBOL_RE)) {
+  // A named target of an explicit absence statement is not a citation. Mask
+  // just that occurrence: a positive citation of the same name still counts.
+  const citationText = answer.replace(/(\b(?:there (?:is|was) no|(?:did not|could not) find)\s+(?:(?:file|function|method|symbol)\s+(?:named\s+)?|(?:a|an)\s+(?:file|function|method|symbol)\s+(?:named\s+)?)?)(`[^`\n]+`)/gi,
+    (_match, prefix: string, mention: string) => prefix + ' '.repeat(mention.length));
+  for (const m of citationText.matchAll(FILE_RE)) files.add(m[1]!);
+  for (const m of citationText.matchAll(SYMBOL_RE)) {
     const id = m[1]!;
     if (/\.(?:cc|cpp|h|hh|ts|js|py|idf)$/.test(id)) continue;
     if (isCodeIdentifier(id)) symbols.add(id.split(/::|\.|->/).at(-1)!);
   }
   // Bare identifiers outside backticks: CamelCase with an inner capital, or snake_case. File names are excluded.
-  const prose = answer.replace(/`[^`]*`/g, ' ').replace(FILE_RE, ' ');
+  const prose = citationText.replace(/`[^`]*`/g, ' ').replace(FILE_RE, ' ');
   for (const m of prose.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_]\w*)*)\b/g)) {
     const id = m[1]!.split('::').at(-1)!;
     if (/^[A-Z][a-z]+[A-Z]\w*$|^[a-z]+[A-Z]\w*$|^[a-z]+_[a-z0-9_]+$|^[A-Z][a-z]*[A-Z][A-Z]\w*$/.test(id) && isCodeIdentifier(id)) symbols.add(id);
