@@ -21,13 +21,48 @@ export type EvidenceReview = {
 /** Sentences that make a code-level assertion. Hedged or explicitly unverified sentences are excluded. */
 export function extractClaims(answer: string, limit = 24): string[] {
   return answer.replace(/\|/g, '\n').split(/(?<=[.!?])\s+|\n+/)
-    .map(s => s.replace(/^[\s>*#-]+|[*`]/g, '').trim())
+    .map(s => s.replace(/^[\s>*#-]+|`|\*(?!(?<=\s\*)\s)(?<![\d)]\s*\*)/g, '').trim())
     .filter(s => s.length > 30 && s.length < 400)
     .filter(s => /\b[A-Za-z_]\w*\.(?:cc|cpp|h|hh|ts|js|py)\b|\b[a-z]+[A-Z]\w+|\b[A-Z][a-z]+[A-Z]\w+|\b\w+_\w+\b|\bline\s+\d+/.test(s))
     .filter(s => !/\b(unverified|not read|could not|did not|cannot determine|unknown|may|might|possibly)\b/i.test(s))
     .filter(s => /\b(is|are|was|were|has|have|does|do|resets?|saves?|restores?|computes?|calls?|sets?|returns?|accumulates?|divides?|multiplies|updates?|reads?|writes?|declares?|initiali[sz]es?|recomputes?|reuses?|counts?|depends?|equals?)\b|=/i.test(s))
     .filter(s => !/^(?:file|files|routine|section|audit|table|figure)\b[^.]*:/i.test(s))
     .slice(0, limit);
+}
+
+const NUM = String.raw`\d+(?:\.\d+)?(?:[eE][+-]?\d+)?`;
+const ARITH_SRC = String.raw`\(?${NUM}\)?(?:\s*[-+*/]\s*\(?${NUM}\)?)+`;
+const ARITH = new RegExp(String.raw`(?<![\w.])${ARITH_SRC}(?![\w.])`, 'g');
+
+/** Evaluate a pure-numeric expression. Code does the math, never the checker. */
+export function evalArithmetic(expr: string): number | undefined {
+  const src = expr.replace(/\s+/g, '');
+  if (!/^[\d.eE+\-*/()]+$/.test(src) || !/\d[)]*[-+*/]/.test(src)) return;
+  let i = 0;
+  const num = (): number => { const m = new RegExp('^' + NUM).exec(src.slice(i)); if (!m) throw 0; i += m[0].length; return Number(m[0]); };
+  const atom = (): number => { if (src[i] === '(') { i++; const v = sum(); if (src[i++] !== ')') throw 0; return v; } if (src[i] === '-') { i++; return -atom(); } return num(); };
+  const prod = (): number => { let v = atom(); while (src[i] === '*' || src[i] === '/') { const op = src[i++]; const r = atom(); v = op === '*' ? v * r : v / r; } return v; };
+  const sum = (): number => { let v = prod(); while (src[i] === '+' || src[i] === '-') { const op = src[i++]; const r = prod(); v = op === '+' ? v + r : v - r; } return v; };
+  try { const v = sum(); return i === src.length && Number.isFinite(v) ? v : undefined; } catch { return; }
+}
+
+const fmt = (v: number) => String(Number(v.toPrecision(12)));
+const close = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+
+/** Annotate constant arithmetic with its value: "60.0 * 10.0" becomes "60.0 * 10.0 [= 600]". */
+export function foldArithmetic(text: string): string {
+  return text.replace(ARITH, m => { const v = evalArithmetic(m); return v === undefined ? m : m + ' [= ' + fmt(v) + ']'; });
+}
+
+/** Stated equations such as "60 * 10 = 600", checked by code. */
+export function checkStatedArithmetic(claim: string): Array<{ expr: string; stated: number; actual: number; ok: boolean }> {
+  const out: Array<{ expr: string; stated: number; actual: number; ok: boolean }> = [];
+  const re = new RegExp(String.raw`(?<![\w.])(${ARITH_SRC})\s*(?:==?|equals|is|gives|yields|->)\s*(-?${NUM})(?![\w.])`, 'g');
+  for (const m of claim.matchAll(re)) {
+    const actual = evalArithmetic(m[1]!); const stated = Number(m[2]);
+    if (actual !== undefined) out.push({ expr: m[1]!.trim(), stated, actual, ok: close(actual, stated) });
+  }
+  return out;
 }
 
 const tokens = (t: string) => new Set((t.match(/[A-Za-z_]\w{3,}/g) ?? []).map(x => x.toLowerCase()));
@@ -75,10 +110,18 @@ export async function reviewEvidence(params: {
   let checker: EvidenceReview['checker'] = params.checker ? 'unavailable' : 'not-configured';
   if (params.checker) {
     const claims = extractClaims(params.answer);
-    const pairs = claims.flatMap(claim => topEvidence(claim, params.observations, 3).map(ev => ({ claim, source: ev.ref, document: ev.text })));
+    // Arithmetic is settled by code: a wrong stated equation fails deterministically,
+    // and constant expressions reach the checker already evaluated.
+    for (const claim of claims) {
+      const bad = checkStatedArithmetic(claim).find(a => !a.ok);
+      if (bad) scored.push({ claim, source: 'arithmetic: ' + bad.expr + ' = ' + fmt(bad.actual) + ', not ' + fmt(bad.stated), support: 0 });
+    }
+    const settled = new Set(scored.map(x => x.claim));
+    const pairs = claims.filter(c => !settled.has(c)).flatMap(claim => topEvidence(claim, params.observations, 3)
+      .map(ev => ({ claim, source: ev.ref, document: foldArithmetic(ev.text), checkedClaim: foldArithmetic(claim) })));
     if (pairs.length) {
       try {
-        const support = await params.checker(pairs.map(({ document, claim }) => ({ document, claim })), params.signal);
+        const support = await params.checker(pairs.map(({ document, checkedClaim }) => ({ document, claim: checkedClaim })), params.signal);
         if (support.length === pairs.length) {
           for (const claim of claims) {
             const mine = pairs.map((p, i) => ({ ...p, support: support[i]! })).filter(p => p.claim === claim);
