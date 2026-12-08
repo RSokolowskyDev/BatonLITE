@@ -2,7 +2,7 @@ import { admitsIncomplete, reviewCompletion } from './goal-completion.ts';
 import { checkMessages, checklistGuide, extractionMessages, gapGuide, parseItems, parseVerdicts, type ItemVerdict, type RequiredItem } from './required-items.ts';
 import { clefChecker, reviewEvidence, type ClaimChecker } from './evidence-check.ts';
 import { readFile as readTextFile } from 'node:fs/promises';
-import { EvidenceNovelty, READINESS_DEFAULTS, decideReadiness, synthesisGuide } from './readiness.ts';
+import { EvidenceNovelty, READINESS_DEFAULTS, decideReadiness, isDraftPreamble, synthesisGuide } from './readiness.ts';
 import { ShadowSupervisor, localShadowJudge, supervisorGuidance } from './supervisor-shadow.ts';
 import { progressReviewMessages, parseProgressReview, type ProgressObservation } from './task-progress-review.ts';
 import { distillationMessages, parseDistilledGoal } from './goal-distiller.ts';
@@ -837,7 +837,6 @@ export class AgentSession {
     let synthesisUsed = false;
     let synthesisEmptyRetried = false;
     let synthesisPartial = '';
-    let quietDraft = false;
     let gapDeadline = 0;
     const supervisor = supervisorMode !== 'off' ? new ShadowSupervisor({ session: this.sessionId, dir: this.sessionDir,
       judge: completionJudge,
@@ -1126,7 +1125,7 @@ export class AgentSession {
 
         const synthesisStep = synthesisNext;
         synthesisNext = false;
-        if (synthesisStep && !completionGuide.startsWith('Completion check:')) completionGuide = synthesisGuide(this.ledger.getTasks().filter(t => t.status !== 'done').map(t => t.step));
+        const draftInstruction = synthesisStep ? synthesisGuide(synthesisPartial) : '';
         const activeTools = synthesisStep ? [] : AGENT_TOOLS;
         const buildPayload = (turns = this.recentTurns) => {
           const bundle = baton.getBundle();
@@ -1145,7 +1144,8 @@ export class AgentSession {
               `Assignment: ${JSON.stringify(bundle.assignment)}. Full history: ${path.join(this.sessionDir, 'events.jsonl')}`,
               bundle.history.refs.length ? `History refs: ${JSON.stringify(bundle.history.refs.slice(-8))}` : '',
             ].filter(Boolean).join('\n'),
-            recentTurns: [withImages({ role: 'user', content: workingOriginal }), ...turns],
+            recentTurns: [withImages({ role: 'user', content: workingOriginal }), ...turns,
+              ...(draftInstruction ? [{ role: 'user' as const, content: draftInstruction }] : [])],
           });
         };
 
@@ -1259,13 +1259,12 @@ export class AgentSession {
 
         if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) continue;
         if (supervisorMode === 'active') progressReminder = ''; // one dispatch only
-        const noThinking = quietDraft && synthesisStep;
         const response = await this.mainCall({
           provider: this.activeProvider,
           messages,
           maxTokens,
           tools: activeTools,
-          ...(noThinking ? { noThinking: true } : {}),
+          ...(synthesisStep ? { noThinking: true } : {}),
           signal,
           onDelta: (chunk) => this.emitUi({ type: 'stream_delta', sessionId: this.sessionId, chunk }),
         });
@@ -1330,7 +1329,6 @@ export class AgentSession {
             // Retry as a tool-free draft with reasoning turned down, wherever the draft started.
             if (!cleanedAssistant.trim() && !toolCalls?.length) {
               synthesisNext = true;
-              quietDraft = true;
               await this.logEvent('readiness_decision', { step, action: 'draft', reason: 'reasoning-exhausted-retry' });
               this.recentTurns.push({ role: 'user', content: 'Your reply ran out of space before any visible text. Write the final answer now as plain text: lead with the verdict, then the supporting file paths and line numbers. Keep it under 1,500 words. Do not call tools.' });
               continue;
@@ -1346,16 +1344,24 @@ export class AgentSession {
           return {status: 'paused', text};
         }
 
-        if (!toolCalls || toolCalls.length === 0) {
-          // A reasoning model can spend its reply on hidden reasoning and return no text. Ask once more, still without tools.
-          if (synthesisStep && !cleanedAssistant.trim() && !synthesisEmptyRetried) {
+        if (synthesisStep && (toolCalls?.length || isDraftPreamble(cleanedAssistant))) {
+          // A plan or tool call is not a deliverable. Recover once without re-entering research.
+          if (!synthesisEmptyRetried) {
             synthesisEmptyRetried = true;
             synthesisNext = true;
-            quietDraft = true;
-            await this.logEvent('readiness_decision', { step, action: 'draft', reason: 'empty-synthesis-retry' });
-            this.recentTurns.push({ role: 'user', content: 'Your previous reply was empty. Write the final answer as visible text now. Do not call tools.' });
+            await this.logEvent('readiness_decision', { step, action: 'draft', reason: cleanedAssistant.trim() || toolCalls?.length ? 'non-answer-synthesis-retry' : 'empty-synthesis-retry' });
             continue;
           }
+          this.meta.status = 'paused';
+          finalOutcomeStatus = 'paused';
+          const text = 'Goal incomplete: the model did not produce a final answer on the drafting turn.';
+          await this.logEvent('turn_status', { status: 'paused', text, goalOutcome: 'incomplete' });
+          await this.logger.writeMetaAtomic(this.sessionDir, this.meta);
+          finish('paused', text);
+          return { status: 'paused', text };
+        }
+
+        if (!toolCalls || toolCalls.length === 0) {
           if (/<\|tool_call_start\|>|<tool_call>|\[TOOL_CALLS\]/i.test(cleanedAssistant)) {
             if (malformedTagRetries < 2) {
               malformedTagRetries += 1;

@@ -46,7 +46,7 @@ export type ReadinessInput = {
   synthesisReserve: number;
 };
 
-export type ReadinessDecision = { action: 'continue' } | { action: 'draft'; reason: 'novelty-stalled' | 'budget-reserve' | 'step-ceiling' | 'empty-synthesis-retry' | 'reasoning-exhausted-retry' | 'progress-review' };
+export type ReadinessDecision = { action: 'continue' } | { action: 'draft'; reason: 'novelty-stalled' | 'budget-reserve' | 'step-ceiling' | 'empty-synthesis-retry' | 'non-answer-synthesis-retry' | 'reasoning-exhausted-retry' | 'progress-review' };
 
 export function decideReadiness(input: ReadinessInput, opts = READINESS_DEFAULTS): ReadinessDecision {
   if (input.spentInputTokens + input.synthesisReserve >= input.workBudget) return { action: 'draft', reason: 'budget-reserve' };
@@ -55,10 +55,19 @@ export function decideReadiness(input: ReadinessInput, opts = READINESS_DEFAULTS
   return { action: 'continue' };
 }
 
-export function synthesisGuide(openItems: string[]): string {
+/** Detect a short, standalone research preamble, not a finding followed by a next step. */
+export function isDraftPreamble(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+  if (trimmed.length > 500 || /\n\s*\n/.test(trimmed)) return false;
+  const sentences = trimmed.split(/(?<=[.!?])\s+/);
+  return sentences.every(sentence => /^(?:(?:now|next|first|then)\b[:,]?\s+)?(?:let me|i(?: will|'ll| need to| should))\s+(?:read|inspect|look|search|check|trace|find|review|examine|verify|gather)\b/i.test(sentence));
+}
+
+export function synthesisGuide(partial: string): string {
   return [
-    'Synthesis turn: tools are unavailable for this response. Write the requested deliverable now from the evidence already gathered (tool results, spill files, and the execution brief).',
-    'Address every part of the original request. Cite the file paths and line numbers you already observed. Where evidence is missing, say exactly what is missing instead of guessing.',
-    openItems.length ? `Open ledger items to address: ${openItems.map(i => `"${i.slice(0, 160)}"`).join('; ')}.` : '',
+    'Write the final deliverable for the original request now. Tools are unavailable. Do not announce a plan, ask to inspect more files, or emit tool calls.',
+    'Lead with the findings. Cover the required items, cite only evidence already observed, and distinguish what it establishes from what remains unverified.',
+    partial ? 'Continue the following draft exactly where it stopped; do not repeat its text:\n' + partial : '',
   ].filter(Boolean).join('\n');
 }

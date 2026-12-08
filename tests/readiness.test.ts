@@ -107,7 +107,7 @@ test("Active drafts on the last step instead of pausing at the step ceiling", as
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("an empty synthesis reply is retried once without tools, even past the ceiling", async () => {
+for (const first of ["", "Now let me read the test files to understand existing coverage.", "tool call", "repeated preamble"]) test(`synthesis handles ${first || "empty output"} without returning to tools`, async () => {
   const root = await mkdtemp(path.join(tmpdir(), "baton-ready-"));
   try {
     const workspace = path.join(root, "ws");
@@ -122,13 +122,21 @@ test("an empty synthesis reply is retried once without tools, even past the ceil
     const llm = new LlmClient();
     llm.streamChat = async opts => {
       if (opts.tools?.length) return { content: "", finishReason: "tool_calls", toolCalls: [{ id: `r${i}`, name: "read", arguments: { path: `f${i++ % 6}.cc` } }] };
-      return ++drafts === 1 ? { content: "", finishReason: "stop" } : { content: "Applied once (f0.cc:1).", finishReason: "stop" };
+      assert.equal(opts.noThinking, true);
+      assert.match(opts.messages.at(-1)?.content ?? "", /Write the final deliverable/);
+      ++drafts;
+      if (first === "tool call" && drafts === 1) return { content: "", finishReason: "tool_calls", toolCalls: [{ id: "never-run", name: "read", arguments: { path: "f0.cc" } }] };
+      if (first === "repeated preamble") return { content: "Let me inspect the tests.", finishReason: "stop" };
+      return { content: drafts === 1 ? first : "Applied once (f0.cc:1).", finishReason: "stop" };
     };
     const session = new AgentSession({ sessionId: meta.sessionId, sessionDir: dir, meta, ledger: new TaskLedger(goal), config, llm, logger, sandbox: new SandboxRunner(), scheduler: new ResourcePoolScheduler(config.totalConcurrentContextBudget), emitUi: () => {} });
     const result = await session.runTurn(goal, config, provider);
-    assert.equal(result.status, "done");
+    assert.equal(result.status, first === "repeated preamble" ? "paused" : "done");
     assert.equal(drafts, 2);
-    assert.match(result.text, /Applied once/);
+    assert.match(result.text, first === "repeated preamble" ? /Goal incomplete/ : /Applied once/);
+    const events = (await logger.resumeSession(meta.sessionId))!.events;
+    assert.equal(events.filter(e => e.type === "code_exec").length, 3);
+    assert.equal(events.filter(e => e.type === "final").length, first === "repeated preamble" ? 0 : 1);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
