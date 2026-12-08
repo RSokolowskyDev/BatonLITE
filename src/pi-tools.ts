@@ -233,7 +233,53 @@ async function resolveWritablePath(params: {
 
 const SAFE_ABS_PREFIXES = ['/usr/', '/bin/', '/sbin/', '/opt/', '/System/', '/Library/', '/dev/', '/tmp/', '/var/folders/'];
 
-async function checkBashPolicy(params: {
+/** Replaces quoted text so quoted `>` or `/` are not read as redirections or paths. */
+function maskQuoted(command: string): string {
+  return command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, m => m[0] + ' '.repeat(m.length - 2) + m[0]);
+}
+
+const PATTERN_TOOLS = new Set(['awk', 'gawk', 'sed', 'grep', 'egrep', 'fgrep', 'rg']);
+
+/**
+ * Removes the program/pattern operand of read-only text tools (awk/sed programs,
+ * grep/rg patterns, and -e operands). Their slashes are regex delimiters, not paths.
+ * File operands are kept, so a real outside path is still checked.
+ */
+export function stripPatternOperands(command: string): string {
+  const masked = maskQuoted(command);
+  const segments: Array<[number, number]> = [];
+  let start = 0;
+  for (const m of masked.matchAll(/\|\||&&|[;|&\n]/g)) { segments.push([start, m.index!]); start = m.index! + m[0].length; }
+  segments.push([start, command.length]);
+  let out = '';
+  let last = 0;
+  for (const [a, b] of segments) {
+    const seg = command.slice(a, b);
+    const words = [...seg.matchAll(/'[^']*'|"(?:[^"\\]|\\.)*"|\S+/g)];
+    const tool = words[0]?.[0].replace(/^.*\//, '');
+    if (!tool || !PATTERN_TOOLS.has(tool)) continue;
+    const drop: Array<[number, number]> = [];
+    let operandTaken = false;
+    for (let i = 1; i < words.length; i++) {
+      const w = words[i]![0];
+      if (w === '-e' || w === '--regexp') {
+        const next = words[i + 1];
+        if (next) { drop.push([next.index!, next.index! + next[0].length]); i++; operandTaken = true; }
+        continue;
+      }
+      if (/^-/.test(w)) {
+        // Options that consume the following word.
+        if (/^(-F|-v|-A|-B|-C|-m|-g|--glob|-t|--type|--max-count)$/.test(w)) i++;
+        continue;
+      }
+      if (!operandTaken) { drop.push([words[i]!.index!, words[i]!.index! + w.length]); operandTaken = true; }
+    }
+    for (const [x, y] of drop) { out += command.slice(last, a + x) + ' '.repeat(y - x); last = a + y; }
+  }
+  return out + command.slice(last);
+}
+
+export async function checkBashPolicy(params: {
   workspace: string;
   sessionDir: string;
   command: string;
@@ -245,7 +291,7 @@ async function checkBashPolicy(params: {
   if (params.policy === 'workspace-read') {
     const mutatingRe =
       /\b(?:rm|mv|cp|mkdir|rmdir|touch|chmod|chown|truncate|tee|dd)\b|(?:^|[^-])>{1,2}|\bsed\s+-i\b|\bperl\s+-i\b|\bnpm\s+install\b|\bgit\s+(?:commit|checkout|reset|clean|rm|mv)\b/;
-    if (mutatingRe.test(params.command)) {
+    if (mutatingRe.test(maskQuoted(params.command))) {
       const approved = await params.onRequestApproval({
         action: 'bash_in_readonly_workspace',
         target: params.command.slice(0, 140),
@@ -257,7 +303,7 @@ async function checkBashPolicy(params: {
     }
   }
 
-  const absMatches = params.command.match(/(?:^|[\s"'=:])(\/[^\s"'`;|&<>()]+)/g) ?? [];
+  const absMatches = stripPatternOperands(params.command).match(/(?:^|[\s"'=:])(\/[^\s"'`;|&<>()]+)/g) ?? [];
   for (const raw of absMatches) {
     const absPath = raw.replace(/^[\s"'=:]+/, '');
     if (absPath === '/' || SAFE_ABS_PREFIXES.some((p) => absPath.startsWith(p))) continue;

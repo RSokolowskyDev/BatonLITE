@@ -1,0 +1,82 @@
+[
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "rg -n 'TimeElapsed|Saved.*(Temp|Mode|On)",
+  "command": "rg -n 'TimeElapsed|Saved.*(Temp|Mode|On)|ExpAdt|Eheater|SecInTimeStep|void WaterThermalTankData::(update|report)' src/EnergyPlus/WaterThermalTanks.cc | awk -F: '$1>=6500&&$1<=8700'; rg -n 'SimHVAC\\(|UpdateDataandReport|SysTimeElapsed|PushSystem|RevertZone|ShortenTimeStepSys' src/EnergyPlus/HVACManager.cc | head -55"
+ },
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "grep -nE 'TimeElapsed|Saved.*(Temp|Mode|",
+  "command": "grep -nE 'TimeElapsed|Saved.*(Temp|Mode|On)|ExpAdt|Eheater|SecInTimeStep|void WaterThermalTankData::(update|report)' src/EnergyPlus/WaterThermalTanks.cc | awk -F: '$1>=6500&&$1<=8700'; grep -nE 'SimHVAC\\(|UpdateDataandReport|SysTimeElapsed|PushSystem|RevertZone|ShortenTimeStepSys' src/EnergyPlus/HVACManager.cc | head -55"
+ },
+ {
+  "action": "bash_outside_workspace",
+  "target": "/^TEST_F/{t=$0}",
+  "command": "awk '/^TEST_F/{t=$0} /EXPECT_|ASSERT_/ && (t ~ /TestQsource|HPWHEnergyBalance|StratifiedTankUseEnergy|StratifiedTankCalc|SourceFlowRateCalc|Stratified_Simultaneous|PlantMassFlowRatesFuncTest/){print NR \":\" $0}' tst/EnergyPlus/unit/WaterThermalTanks.unit.cc | grep -v -E 'ASSERT_TRUE\\(process_idf|EXPECT_FALSE\\(errors'"
+ },
+ {
+  "action": "bash_outside_workspace",
+  "target": "/EXPECT_",
+  "command": "awk '/^TEST_F/{t=$0} /EXPECT_|ASSERT_/ && (t ~ /TestQsource|HPWHEnergyBalance|StratifiedTankUseEnergy|StratifiedTankCalc|SourceFlowRateCalc|Stratified_Simultaneous|PlantMassFlowRatesFuncTest/){print NR \":\" $0}' tst/EnergyPlus/unit/WaterThermalTanks.unit.cc | grep -v -E 'ASSERT_TRUE\\(process_idf|EXPECT_FALSE\\(errors'"
+ },
+ {
+  "action": "bash_outside_workspace",
+  "target": "/TestQsource",
+  "command": "awk '/^TEST_F/{t=$0} /EXPECT_|ASSERT_/ && (t ~ /TestQsource|HPWHEnergyBalance|StratifiedTankUseEnergy|StratifiedTankCalc|SourceFlowRateCalc|Stratified_Simultaneous|PlantMassFlowRatesFuncTest/){print NR \":\" $0}' tst/EnergyPlus/unit/WaterThermalTanks.unit.cc | grep -v -E 'ASSERT_TRUE\\(process_idf|EXPECT_FALSE\\(errors'"
+ },
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "grep -nE 'this->(TankTemp|SourceOutletTe",
+  "command": "grep -nE 'this->(TankTemp|SourceOutletTemp|UseOutletTemp|HeaterOn[12])|CalcWaterThermalTankStratified\\(' src/EnergyPlus/WaterThermalTanks.cc | awk -F: '$1>=9501&&$1<10605'; grep -nE 'meter->CurTSValue|UpdateMeters\\(|TSValue = 0|meterIndexes' src/EnergyPlus/OutputProcessor.cc | awk -F: '$1>=3450&&$1<4000'; grep -R -n 'WaterHeaterHeatPumpWrappedCondenser\\|WaterHeaterHeatPumpStratifiedTank' tst | head -20"
+ },
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "rg -n 'Saved|TimeElapsed|ExpAdt|Qheater[",
+  "command": "rg -n 'Saved|TimeElapsed|ExpAdt|Qheater[12]Tot|Mode =|Energy =' src/EnergyPlus/WaterThermalTanks.cc | awk -F: '$1>=7670&&$1<=8660 || $1>=9570&&$1<=10580'; rg -n 'TEST_F.*(Strat|Wrapped|Pumped|HeatPumpWater|HPWH)' tst/EnergyPlus/unit/WaterThermalTanks.unit.cc; rg -n 'WaterHeater:|Source Side (Inlet|Outlet)|Use Side (Inlet|Outlet)|Condenser (Bottom|Top)' testfiles/WaterHeaterHeatPump{WrappedCondenser,StratifiedTank}.idf"
+ },
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "grep -nE 'Saved|TimeElapsed|ExpAdt|Qheat",
+  "command": "grep -nE 'Saved|TimeElapsed|ExpAdt|Qheater[12]Tot|Mode =|Energy =' src/EnergyPlus/WaterThermalTanks.cc | awk -F: '$1>=7670&&$1<=8660 || $1>=9570&&$1<=10650'; grep -n 'TEST_F' tst/EnergyPlus/unit/WaterThermalTanks.unit.cc; grep -inE 'WaterHeater:|Source Side (Inlet|Outlet)|Use Side (Inlet|Outlet)|Condenser (Bottom|Top)' testfiles/WaterHeaterHeatPump{WrappedCondenser,StratifiedTank}.idf"
+ },
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "grep -nE 'void .*simulate|CalcHeatPumpWa",
+  "command": "grep -nE 'void .*simulate|CalcHeatPumpWaterHeater\\(|CalcWaterThermalTankStratified\\(|UpdateWaterThermalTank\\(|ReportWaterThermalTank\\(|SetComponentFlowRate' src/EnergyPlus/WaterThermalTanks.cc; grep -nE 'FlowLock|SimulateLoopSideBranchGroup|ResolveParallel' src/EnergyPlus/Plant/*.cc | grep -E 'Unlocked|Locked|ResolveParallel'; grep -nE 'TSValue|TimeStepType|updateMeters\\(' src/EnergyPlus/OutputProcessor.cc | awk -F: '$1>=3200&&$1<=3620'; grep -nE 'SysTimeElapsed =|UpdateDataandReport|FirstHVACIteration =|SimSelectedEquipment\\(' src/EnergyPlus/HVACManager.cc"
+ },
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "grep -nE 'SetComponentFlowRate\\(|MassFlo",
+  "command": "grep -nE 'SetComponentFlowRate\\(|MassFlowRateRequest|FlowLock::Locked' src/EnergyPlus/PlantUtilities.cc | head -40; grep -nE 'EXPECT_|ASSERT_|ShortenTimeStepSys|SysTimeElapsed' tst/EnergyPlus/unit/WaterThermalTanks.unit.cc | awk -F: '$1>=780&&$1<=820 || $1>=1530&&$1<=1663 || $1>=2450&&$1<=2635 || $1>=2820&&$1<=2911 || $1>=5630&&$1<=5708 || $1>=5920&&$1<=6004 || $1>=6338&&$1<=6374'; sed -n 's/^/ /p' /Users/rsokolowsky/BatonLITE/Testing/energyplus-completion/active/logs/checkout/2026-12-08/sess_mxeal98l_inrn/spill/s98_1.log | grep -E '67(2[2-9]|[3-7][0-9])| 80(5|6|7)'"
+ },
+ {
+  "action": "bash_outside_workspace",
+  "target": "/p",
+  "command": "grep -nE 'SetComponentFlowRate\\(|MassFlowRateRequest|FlowLock::Locked' src/EnergyPlus/PlantUtilities.cc | head -40; grep -nE 'EXPECT_|ASSERT_|ShortenTimeStepSys|SysTimeElapsed' tst/EnergyPlus/unit/WaterThermalTanks.unit.cc | awk -F: '$1>=780&&$1<=820 || $1>=1530&&$1<=1663 || $1>=2450&&$1<=2635 || $1>=2820&&$1<=2911 || $1>=5630&&$1<=5708 || $1>=5920&&$1<=6004 || $1>=6338&&$1<=6374'; sed -n 's/^/ /p' /Users/rsokolowsky/BatonLITE/Testing/energyplus-completion/active/logs/checkout/2026-12-08/sess_mxeal98l_inrn/spill/s98_1.log | grep -E '67(2[2-9]|[3-7][0-9])| 80(5|6|7)'"
+ },
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "cat /Users/rsokolowsky/BatonLITE/Testing",
+  "command": "cat /Users/rsokolowsky/BatonLITE/Testing/energyplus-completion/active/logs/checkout/2026-12-08/sess_mxeal98l_inrn/spill/s108_1.log | head -43; grep -n 'SourceMassFlowRate =\\|SourceInletTemp =' src/EnergyPlus/WaterThermalTanks.cc | awk -F: '$1>=9500&&$1<=10700'; grep -nE 'HeatPumpWtrHeater|\\.simulate\\(' src/EnergyPlus/Plant/LoopSide.cc | head -25; grep -n 'ShortenTimeStepSys\\|FirstTimeThroughFlag' src/EnergyPlus/WaterThermalTanks.cc | tail -15; grep -nE 'TotalWaterHeatingEnergy|WaterHeatingEnergy|WaterHeating.*TimeStepSysSec' src/EnergyPlus/DXCoils.cc | tail -20"
+ },
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "nl -ba src/EnergyPlus/WaterThermalTanks.",
+  "command": "nl -ba src/EnergyPlus/WaterThermalTanks.cc | sed -n '8524,8618p;9744,9786p'; grep -nE 'TotalHeatingEnergy.*=|Heating Energy' src/EnergyPlus/DXCoils.cc | tail -25; grep -nE '(EXPECT|ASSERT)_' tst/EnergyPlus/unit/WaterThermalTanks.unit.cc | awk -F: '($1>=559 && $1<820)||($1>=5437 && $1<6004)||($1>=6338 && $1<6374)'"
+ },
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "nl -ba src/EnergyPlus/HVACManager.cc | s",
+  "command": "nl -ba src/EnergyPlus/HVACManager.cc | sed -n '309,376p;551,570p'; grep -nE 'ManagePlantLoops|FirstHVACIteration =|SimSelectedEquipment' src/EnergyPlus/HVACManager.cc | head -28; grep -n 'SolveLoopSide' src/EnergyPlus/PlantManager.cc; grep -nE 'SaveWHMode|SourceMassFlowRate =' src/EnergyPlus/WaterThermalTanks.cc | awk -F: '$1>=9500&&$1<10900'; grep -nE 'Water Heater Source|Water Heater Heating Energy|Water Heater Net' src/EnergyPlus/WaterThermalTanks.cc"
+ },
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "p=src/EnergyPlus/WaterThermalTanks.cc; g",
+  "command": "p=src/EnergyPlus/WaterThermalTanks.cc; grep -nE 'SaveMode|SavedMode|FirstTimeThroughFlag|HPPartLoadRatio|HPWaterHeaterPLR' \"$p\" | awk -F: '$1>=9450 && $1<=10900'; for r in 7992,8026 8297,8335 8470,8514 8615,8677; do nl -ba \"$p\" | sed -n \"${r}p\"; done"
+ },
+ {
+  "action": "bash_in_readonly_workspace",
+  "target": "p=src/EnergyPlus/WaterThermalTanks.cc; n",
+  "command": "p=src/EnergyPlus/WaterThermalTanks.cc; nl -ba \"$p\" | sed -n '9550,9584p;9744,9788p'; grep -nE 'TankTemp =|SourceMassFlowRate =|CalcWaterThermalTankStratified' \"$p\" | awk -F: '$1>=9500 && $1<=10900'"
+ }
+]
