@@ -291,7 +291,10 @@ export async function checkBashPolicy(params: {
   if (params.policy === 'workspace-read') {
     const mutatingRe =
       /\b(?:rm|mv|cp|mkdir|rmdir|touch|chmod|chown|truncate|tee|dd)\b|(?:^|[^-])>{1,2}|\bsed\s+-i\b|\bperl\s+-i\b|\bnpm\s+install\b|\bgit\s+(?:commit|checkout|reset|clean|rm|mv)\b/;
-    if (mutatingRe.test(maskQuoted(params.command))) {
+    // Discarding stderr to the null device does not modify the workspace.
+    // Keep this exact: redirects to files and other shell syntax still go through policy.
+    const policyText = maskQuoted(params.command).replace(/(^|[\s;|&])2>[ \t]*\/dev\/null(?=$|[\s;|&])/g, '$1');
+    if (mutatingRe.test(policyText)) {
       const approved = await params.onRequestApproval({
         action: 'bash_in_readonly_workspace',
         target: params.command.slice(0, 140),
