@@ -11,6 +11,8 @@ export interface StreamOptions {
   stopAfterCodeBlock?: boolean;
   tools?: ToolDefinition[];
   toolChoice?: 'auto' | 'none';
+  /** Ask the server to skip hidden reasoning (OpenAI-compatible chat_template_kwargs). Dropped if rejected. */
+  noThinking?: boolean;
   signal?: AbortSignal;
   onDelta?: (chunk: string) => void;
   repetitionWindow?: number;
@@ -168,6 +170,10 @@ export class LlmClient {
     if (opts.provider.reasoningEffort) {
       body.reasoning_effort = opts.provider.reasoningEffort;
     }
+    if (opts.noThinking) {
+      body.chat_template_kwargs = { enable_thinking: false, thinking: false };
+      if (!body.reasoning_effort) body.reasoning_effort = 'low';
+    }
 
     let content = '';
     let finishReason: FinishReason = 'stop';
@@ -193,10 +199,11 @@ export class LlmClient {
       });
       let res = await request();
       let errorText = !res.ok ? await res.text().catch(() => '') : '';
-      if ([400, 422].includes(res.status) && /stream_options|include_usage|reasoning_effort|tools|tool_choice/i.test(errorText)) {
+      if ([400, 422].includes(res.status) && /stream_options|include_usage|reasoning_effort|chat_template_kwargs|tools|tool_choice/i.test(errorText)) {
         // Some compatible servers stream normally but reject optional extensions.
         if (/stream_options|include_usage/i.test(errorText)) delete body.stream_options;
         if (/reasoning_effort/i.test(errorText)) delete body.reasoning_effort;
+        if (/chat_template_kwargs/i.test(errorText)) delete body.chat_template_kwargs;
         if (/tools|tool_choice/i.test(errorText)) {
           delete body.tools;
           delete body.tool_choice;

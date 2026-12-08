@@ -155,3 +155,34 @@ test("a cut-off synthesis draft is continued without tools and delivered whole",
     assert.match(result.text, /Part one[\s\S]*Part two/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("a reply cut off with only hidden reasoning is retried as a tool-free draft with thinking off", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "baton-ready-"));
+  try {
+    const workspace = path.join(root, "ws");
+    await mkdir(workspace);
+    for (let i = 0; i < 4; i++) await writeFile(path.join(workspace, `f${i}.cc`), Array.from({ length: 30 }, (_, j) => `int sym_${i}_${j} = compute_${j}(state);`).join("\n"));
+    const goal = "Audit the sources and report whether the value is applied twice.";
+    const logger = new ConversationLogger(path.join(root, "logs"));
+    const provider = { id: "stub", name: "Stub", kind: "cloud" as const, source: "account" as const, baseUrl: "", apiKey: "", model: "stub" };
+    const config = { ...defaultConfig(), provider, supervisorMode: "active" as const, supervisorModelDir: undefined, requiredItemsCheck: false, evidenceCheck: false, maxStepsPerTurn: 12 };
+    const { meta, dir } = await logger.createSession({ sessionId: "sess_exhaust", workspace, goal, model: "stub", targetContextLimit: 32768, charsPerToken: 3 });
+    let i = 0;
+    const calls: Array<{ tools: number; noThinking: boolean }> = [];
+    const llm = new LlmClient();
+    llm.streamChat = async opts => {
+      calls.push({ tools: opts.tools?.length ?? 0, noThinking: Boolean(opts.noThinking) });
+      if (i < 3) return { content: "", finishReason: "tool_calls", toolCalls: [{ id: `r${i}`, name: "read", arguments: { path: `f${i++}.cc` } }] };
+      // The model decides to answer on its own, but spends the whole reply on hidden reasoning.
+      if (!opts.noThinking) return { content: "", finishReason: "length" };
+      return { content: "Applied once (f0.cc:1).", finishReason: "stop" };
+    };
+    const session = new AgentSession({ sessionId: meta.sessionId, sessionDir: dir, meta, ledger: new TaskLedger(goal), config, llm, logger, sandbox: new SandboxRunner(), scheduler: new ResourcePoolScheduler(config.totalConcurrentContextBudget), emitUi: () => {} });
+    const result = await session.runTurn(goal, config, provider);
+    assert.equal(result.status, "done");
+    assert.match(result.text, /Applied once/);
+    assert.deepEqual(calls.at(-1), { tools: 0, noThinking: true });
+    const events = (await logger.resumeSession(meta.sessionId))!.events;
+    assert.ok(events.some(e => e.type === "readiness_decision" && e.data.reason === "reasoning-exhausted-retry"));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

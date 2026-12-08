@@ -106,7 +106,7 @@ export class AgentSession {
   }
   private async jsonCall(messages: ChatMessage[], signal: AbortSignal, maxTokens = 1200) {
     try {
-      const res = await this.mainCall({ provider: this.activeProvider, messages, maxTokens, temperature: 0, signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]) });
+      const res = await this.mainCall({ provider: this.activeProvider, messages, maxTokens: Math.max(maxTokens, 4000), temperature: 0, noThinking: true, signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]) });
       this.meta.totalPromptTokens += res.usage?.promptTokens ?? this.budgeter.estimateMessagesTokens(messages);
       this.meta.totalCompletionTokens += res.usage?.completionTokens ?? this.budgeter.estimateTextTokens(res.content);
       return stripModelReasoningTags(res.content);
@@ -837,6 +837,7 @@ export class AgentSession {
     let synthesisUsed = false;
     let synthesisEmptyRetried = false;
     let synthesisPartial = '';
+    let quietDraft = false;
     let gapDeadline = 0;
     const supervisor = supervisorMode !== 'off' ? new ShadowSupervisor({ session: this.sessionId, dir: this.sessionDir,
       judge: completionJudge,
@@ -1097,7 +1098,7 @@ export class AgentSession {
         if (this.meta.requiredItems?.goalVersion === workingGoalVersion) requiredItems = this.meta.requiredItems.items;
         else {
           const raw = await this.jsonCall(extractionMessages(completionGoal), signal, 600);
-          requiredItems = raw ? parseItems(raw) ?? [] : [];
+          requiredItems = parseItems(raw ?? '', completionGoal) ?? [];
           if (requiredItems.length) {
             this.meta.requiredItems = { goalVersion: workingGoalVersion, items: requiredItems };
             await this.logEvent('required_items', { goalVersion: workingGoalVersion, items: requiredItems });
@@ -1258,11 +1259,13 @@ export class AgentSession {
 
         if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) continue;
         if (supervisorMode === 'active') progressReminder = ''; // one dispatch only
+        const noThinking = quietDraft && synthesisStep;
         const response = await this.mainCall({
           provider: this.activeProvider,
           messages,
           maxTokens,
           tools: activeTools,
+          ...(noThinking ? { noThinking: true } : {}),
           signal,
           onDelta: (chunk) => this.emitUi({ type: 'stream_delta', sessionId: this.sessionId, chunk }),
         });
@@ -1323,6 +1326,15 @@ export class AgentSession {
           if (truncatedRetries++ < 2) {
             // A cut-off draft keeps its text; the continuation is another tool-free drafting turn.
             if (synthesisStep && cleanedAssistant.trim()) { synthesisPartial += cleanedAssistant; synthesisNext = true; }
+            // A reply cut off with no visible text and no tool call spent its budget on hidden reasoning.
+            // Retry as a tool-free draft with reasoning turned down, wherever the draft started.
+            if (!cleanedAssistant.trim() && !toolCalls?.length) {
+              synthesisNext = true;
+              quietDraft = true;
+              await this.logEvent('readiness_decision', { step, action: 'draft', reason: 'reasoning-exhausted-retry' });
+              this.recentTurns.push({ role: 'user', content: 'Your reply ran out of space before any visible text. Write the final answer now as plain text: lead with the verdict, then the supporting file paths and line numbers. Keep it under 1,500 words. Do not call tools.' });
+              continue;
+            }
             this.recentTurns.push({ role: 'assistant', content: cleanedAssistant || response.content });
             this.recentTurns.push({ role: 'user', content: 'Continue exactly where it stopped. The previous response hit maxTokens; its incomplete tool calls were not executed. Complete the answer or emit a complete tool call.' });
             continue;
@@ -1339,6 +1351,7 @@ export class AgentSession {
           if (synthesisStep && !cleanedAssistant.trim() && !synthesisEmptyRetried) {
             synthesisEmptyRetried = true;
             synthesisNext = true;
+            quietDraft = true;
             await this.logEvent('readiness_decision', { step, action: 'draft', reason: 'empty-synthesis-retry' });
             this.recentTurns.push({ role: 'user', content: 'Your previous reply was empty. Write the final answer as visible text now. Do not call tools.' });
             continue;

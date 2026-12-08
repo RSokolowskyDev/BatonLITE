@@ -14,15 +14,21 @@ export function extractionMessages(request: string): ChatMessage[] {
   ];
 }
 
-export function parseItems(raw: string): RequiredItem[] | undefined {
+export function parseItems(raw: string, request?: string): RequiredItem[] | undefined {
+  let listed: string[] = [];
   try {
     const d = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, ''));
-    // Instructions about method or scope ("Trace...", "Cite...", "Read-only...") are constraints, not deliverables.
-    const instruction = /^(?:trace|compare|use|cite|read|treat|give|put|don['’]?t|do not|check|identify|distinguish|mark|audit|list|include|at each|for each|if the|when the|where)\b/i;
-    const items = Array.isArray(d.items) ? d.items.filter((s: unknown) => typeof s === 'string' && s.trim() && s.length <= 300 && !instruction.test(s.trim())) : [];
-    if (!items.length || items.length > 4) return;
-    return items.map((q: string, i: number) => ({ id: String(i + 1), question: q.trim() }));
-  } catch { return; }
+    if (Array.isArray(d.items)) listed = d.items.filter((s: unknown): s is string => typeof s === 'string' && Boolean(s.trim()));
+  } catch { /* fall back to the questions in the request itself */ }
+  // Instructions about method or scope ("Trace...", "Cite...", "Read-only...") are constraints, not deliverables.
+  const instruction = /^(?:trace|compare|use|cite|read|treat|give|put|don['\u2019]?t|do not|check|identify|distinguish|mark|audit|list|include|at each|for each|if the|when the|where|say|explain|describe|show|report|state)\b/i;
+  const items = listed.map(s => s.trim()).filter(s => !instruction.test(s));
+  // The user's own question sentences are the most reliable deliverables; keep them first.
+  const asked = request ? (request.match(/[^.?!\n]*\?/g) ?? []).map(q => q.replace(/^\s*(?:to answer:|answer:)\s*/i, '').trim()).filter(q => q.length > 15) : [];
+  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  for (const q of asked.reverse()) if (!items.some(i => norm(i).includes(norm(q).slice(0, 60)) || norm(q).includes(norm(i).slice(0, 60)))) items.unshift(q);
+  if (!items.length) return;
+  return items.slice(0, 4).map((q, i) => ({ id: String(i + 1), question: q.slice(0, 400) }));
 }
 
 export function checkMessages(items: RequiredItem[], answer: string): ChatMessage[] {
