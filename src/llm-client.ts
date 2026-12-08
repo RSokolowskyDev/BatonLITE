@@ -115,7 +115,29 @@ export function detectStreamRepetition(
 export class LlmClient {
   private accountStream?: (opts: StreamOptions) => Promise<ModelResponse>;
   constructor(accountStream?: (opts: StreamOptions) => Promise<ModelResponse>) { this.accountStream = accountStream; }
+  /**
+   * A dropped connection or gateway error before the reply completes leaves no side effects,
+   * so the call is retried twice with backoff. Aborts and client errors are not retried.
+   */
   async streamChat(opts: StreamOptions): Promise<ModelResponse> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.streamChatOnce(opts);
+      } catch (err) {
+        const msg = err instanceof Error ? `${err.message} ${String((err as { cause?: unknown }).cause ?? '')}` : String(err);
+        const transient = /terminated|ECONNRESET|socket hang up|fetch failed|other side closed|UND_ERR|ETIMEDOUT|EPIPE|HTTP (?:429|5\d\d)/i.test(msg);
+        if (!transient || attempt >= 2 || opts.signal?.aborted) throw err;
+        // The backoff ends at once if the caller aborts, so a stopped worker never sleeps through a stop.
+        await new Promise<void>(r => {
+          const t = setTimeout(r, 2000 * (attempt + 1));
+          opts.signal?.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true });
+        });
+        if (opts.signal?.aborted) return { content: '', finishReason: 'aborted' };
+      }
+    }
+  }
+
+  private async streamChatOnce(opts: StreamOptions): Promise<ModelResponse> {
     if (!Number.isSafeInteger(opts.maxTokens) || opts.maxTokens < 1) {
       throw new Error('Cannot dispatch inference without a positive output token budget.');
     }
