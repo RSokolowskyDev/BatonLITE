@@ -801,6 +801,7 @@ export class AgentSession {
     const novelty = new EvidenceNovelty();
     let synthesisNext = false;
     let synthesisUsed = false;
+    let synthesisEmptyRetried = false;
     const supervisor = supervisorMode !== 'off' ? new ShadowSupervisor({ session: this.sessionId, dir: this.sessionDir,
       judge: completionJudge,
     }) : undefined;
@@ -1057,7 +1058,7 @@ export class AgentSession {
         /\b(audit|investigate|trace|reproduce|review|fix|test|verify|compare|implement|analyze)\b/i.test(completionGoal);
       this.workerPool.registerMain();
       if (!inputIsOriginal) this.recentTurns.push(currentInput);
-      for (let step = 1; step <= this.config.maxStepsPerTurn; step++) {
+      for (let step = 1; step <= this.config.maxStepsPerTurn || (synthesisNext && step <= this.config.maxStepsPerTurn + 2); step++) {
         if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) {
           this.meta.status = 'paused';
           finalOutcomeStatus = 'aborted';
@@ -1073,7 +1074,7 @@ export class AgentSession {
 
         const synthesisStep = synthesisNext;
         synthesisNext = false;
-        if (synthesisStep) completionGuide = synthesisGuide(this.ledger.getTasks().filter(t => t.status !== 'done').map(t => t.step));
+        if (synthesisStep && !completionGuide.startsWith('Completion check:')) completionGuide = synthesisGuide(this.ledger.getTasks().filter(t => t.status !== 'done').map(t => t.step));
         const activeTools = synthesisStep ? [] : AGENT_TOOLS;
         const buildPayload = (turns = this.recentTurns) => {
           const bundle = baton.getBundle();
@@ -1281,6 +1282,14 @@ export class AgentSession {
         }
 
         if (!toolCalls || toolCalls.length === 0) {
+          // A reasoning model can spend its reply on hidden reasoning and return no text. Ask once more, still without tools.
+          if (synthesisStep && !cleanedAssistant.trim() && !synthesisEmptyRetried) {
+            synthesisEmptyRetried = true;
+            synthesisNext = true;
+            await this.logEvent('readiness_decision', { step, action: 'draft', reason: 'empty-synthesis-retry' });
+            this.recentTurns.push({ role: 'user', content: 'Your previous reply was empty. Write the final answer as visible text now. Do not call tools.' });
+            continue;
+          }
           if (/<\|tool_call_start\|>|<tool_call>|\[TOOL_CALLS\]/i.test(cleanedAssistant)) {
             if (malformedTagRetries < 2) {
               malformedTagRetries += 1;
@@ -1331,6 +1340,7 @@ export class AgentSession {
               action: retry ? 'retry' : intervene ? 'pause' : 'none', evidenceRefs: observations.map(event => `events.jsonl#${event.seq}`) });
             if (retry) {
               completionRetry = true;
+              synthesisNext = true; // the retry is a drafting turn, allowed past the step ceiling
               const refs = observations.slice(0, 6).map(event => `events.jsonl#${event.seq}`).join(', ');
               completionGuide = `Completion check: the preceding answer did not deliver the goal. Revisit the original request and permitted evidence (${refs}). Answer all supported parts with citations and state exactly what remains blocked. Do not repeat failed actions or broaden permissions.`;
               this.recentTurns.push({ role: 'assistant', content: finalText });

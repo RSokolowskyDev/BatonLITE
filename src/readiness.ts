@@ -46,7 +46,7 @@ export type ReadinessInput = {
   synthesisReserve: number;
 };
 
-export type ReadinessDecision = { action: 'continue' } | { action: 'draft'; reason: 'novelty-stalled' | 'budget-reserve' | 'step-ceiling' | 'progress-review' };
+export type ReadinessDecision = { action: 'continue' } | { action: 'draft'; reason: 'novelty-stalled' | 'budget-reserve' | 'step-ceiling' | 'empty-synthesis-retry' | 'progress-review' };
 
 export function decideReadiness(input: ReadinessInput, opts = READINESS_DEFAULTS): ReadinessDecision {
   if (input.spentInputTokens + input.synthesisReserve >= input.workBudget) return { action: 'draft', reason: 'budget-reserve' };
