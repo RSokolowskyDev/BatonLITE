@@ -41,6 +41,8 @@ export interface BatonConfig {
   supervisorShadow?: boolean;
   supervisorModelDir?: string;
   supervisorPython?: string;
+  /** Active-mode cumulative input budget per turn, in tokens. Defaults to a multiple of the context ceiling. */
+  workBudgetTokens?: number;
   /** Dynamic main max context ceiling (16K-32K, coding default 32K when feasible). */
   mainMaxTokens?: number;
   /** Per-worker arbitrary subagent token ceiling (e.g. 7370), estimable and runtime-adjustable. */
@@ -224,6 +226,7 @@ export interface SessionEvent {
     | 'budget_gate'
     | 'evidence_review'
     | 'completion_review'
+    | 'readiness_decision'
     | 'task_progress_review'
     | 'budget_outcome'
     | 'turn_status'

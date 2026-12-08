@@ -1,4 +1,5 @@
 import { admitsIncomplete, reviewCompletion } from './goal-completion.ts';
+import { EvidenceNovelty, READINESS_DEFAULTS, decideReadiness, synthesisGuide } from './readiness.ts';
 import { ShadowSupervisor, localShadowJudge, supervisorGuidance } from './supervisor-shadow.ts';
 import { progressReviewMessages, parseProgressReview, type ProgressObservation } from './task-progress-review.ts';
 import { distillationMessages, parseDistilledGoal } from './goal-distiller.ts';
@@ -796,6 +797,10 @@ export class AgentSession {
       ? localShadowJudge(this.config.supervisorModelDir, this.config.supervisorPython ?? 'python3') : undefined;
     let completionRetry = false;
     let completionGuide = '';
+    // Active readiness: draft once evidence stops being new or the budget reserve is reached.
+    const novelty = new EvidenceNovelty();
+    let synthesisNext = false;
+    let synthesisUsed = false;
     const supervisor = supervisorMode !== 'off' ? new ShadowSupervisor({ session: this.sessionId, dir: this.sessionDir,
       judge: completionJudge,
     }) : undefined;
@@ -1066,7 +1071,10 @@ export class AgentSession {
         const keywords = this.ledger.getActiveTask()?.step.split(/\W+/).filter((w) => w.length >= 3);
         const toolsIndex = await this.tools.formatPromptIndex(this.config.maxIndexedTools, keywords);
 
-        const activeTools = AGENT_TOOLS;
+        const synthesisStep = synthesisNext;
+        synthesisNext = false;
+        if (synthesisStep) completionGuide = synthesisGuide(this.ledger.getTasks().filter(t => t.status !== 'done').map(t => t.step));
+        const activeTools = synthesisStep ? [] : AGENT_TOOLS;
         const buildPayload = (turns = this.recentTurns) => {
           const bundle = baton.getBundle();
           const preferences = 'User preferences:\n';
@@ -1425,6 +1433,7 @@ export class AgentSession {
           changedWorkspace ||= execRes.filesChanged.length > 0 || Boolean(execRes.artifact);
           if (execRes.exitCode === 0 && execRes.substantive && !execRes.filesChanged.length) {
             gatheredEvidence = true;
+            if (supervisorMode === 'active') novelty.observe(spilled.inlineText);
             progressEvidence.push({ action: toolLabel(tc.name, tc.arguments).slice(0, 180), result: spilled.inlineText.slice(0, 350) });
             if (progressEvidence.length > 6) progressEvidence.shift();
           }
@@ -1516,6 +1525,22 @@ export class AgentSession {
 
         if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) continue;
         if (changedWorkspace) { evidenceSteps = 0; progressEvidence.length = 0; progressReminder = ''; }
+        if (supervisorMode === 'active' && !synthesisUsed && gatheredEvidence && reviewWorkspaceCompletion) {
+          const workBudget = this.config.workBudgetTokens ?? contextLimit * READINESS_DEFAULTS.budgetWindows;
+          const decision = decideReadiness({
+            compactions: Math.max(0, this.meta.resets - startResets),
+            redundancy: novelty.recentRedundancy(READINESS_DEFAULTS.window),
+            spentInputTokens: Math.max(0, this.meta.totalPromptTokens - startPromptTokens),
+            workBudget,
+            synthesisReserve: contextLimit * 2,
+          });
+          if (decision.action === 'draft') {
+            synthesisNext = true;
+            synthesisUsed = true;
+            await this.logEvent('readiness_decision', { step, ...decision, workBudget, spentInputTokens: this.meta.totalPromptTokens - startPromptTokens, compactions: this.meta.resets - startResets });
+            continue;
+          }
+        }
         else if (gatheredEvidence) evidenceSteps++;
         if (supervisor && (shadowSignal || (evidenceSteps >= 8 && evidenceSteps % 4 === 0))) {
           const milestone = this.ledger.getActiveTask();
