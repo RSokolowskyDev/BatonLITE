@@ -1,6 +1,6 @@
 import { admitsIncomplete, reviewCompletion } from './goal-completion.ts';
 import { checkMessages, checklistGuide, extractionMessages, gapGuide, parseItems, parseVerdicts, type ItemVerdict, type RequiredItem } from './required-items.ts';
-import { clefChecker, reviewEvidence, type ClaimChecker } from './evidence-check.ts';
+import { configuredClaimChecker, reviewEvidence } from './evidence-check.ts';
 import { readFile as readTextFile } from 'node:fs/promises';
 import { EvidenceNovelty, READINESS_DEFAULTS, decideReadiness, isDraftPreamble, synthesisGuide } from './readiness.ts';
 import { ShadowSupervisor, localShadowJudge, supervisorGuidance } from './supervisor-shadow.ts';
@@ -111,15 +111,6 @@ export class AgentSession {
       this.meta.totalCompletionTokens += res.usage?.completionTokens ?? this.budgeter.estimateTextTokens(res.content);
       return stripModelReasoningTags(res.content);
     } catch { return; }
-  }
-
-  /** Clef on Workers AI, using the account and key of a configured Cloudflare provider. */
-  private claimChecker(): ClaimChecker | undefined {
-    const choice = this.config.claimChecker ?? 'clef-flash';
-    if (choice === 'none') return;
-    const cf = this.config.providerProfiles?.find(p => /api\.cloudflare\.com\/client\/v4\/accounts\/[^/]+\/ai\/v1/.test(p.baseUrl) && p.apiKey);
-    if (!cf) return;
-    return clefChecker({ accountBase: cf.baseUrl.replace(/\/ai\/v1\/?$/, ''), apiKey: cf.apiKey, model: `@cf/cloudflare/${choice}` });
   }
 
   /** Successful tool results since the last goal change, with full text (from the spill file when one exists). */
@@ -1433,7 +1424,7 @@ export class AgentSession {
           if (supervisorMode === 'active' && reviewWorkspaceCompletion && this.config.evidenceCheck !== false && this.meta.workspace) {
             const goalChange = (await this.logger.resumeSession(this.sessionId))?.events.findLast(e => e.type === 'goal_updated')?.seq ?? 0;
             const evidence = await this.evidenceSince(goalChange);
-            const review = await reviewEvidence({ answer: finalText, workspace: this.meta.workspace, observations: evidence, checker: this.claimChecker(), signal });
+            const review = await reviewEvidence({ answer: finalText, workspace: this.meta.workspace, observations: evidence, checker: configuredClaimChecker(sharedConfig), signal });
             if (signal.aborted || baton.getGoalVersion() !== workingGoalVersion) continue;
             const failed = Boolean(review.steer);
             const retry = failed && !evidenceRetried;

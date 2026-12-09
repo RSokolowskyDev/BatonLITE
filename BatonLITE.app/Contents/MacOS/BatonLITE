@@ -10,11 +10,29 @@ PORT="${BATON_PORT:-4173}"
 URL="http://127.0.0.1:${PORT}"
 
 LOG="${HOME}/.baton/server.log"
-ready() { curl -fsS --max-time 1 "${URL}/api/health" 2>/dev/null | grep -q '"scheduler"'; }
+probe() {
+  local health
+  health="$(/usr/bin/curl --noproxy '*' -sS --max-time 1 "${URL}/api/health" 2>/dev/null)" || return 1
+  printf '%s' "$health" | /usr/bin/python3 -c 'import json, os, sys
+try:
+    health = json.load(sys.stdin)
+    match = health.get("ok") is True and os.path.realpath(health["appRoot"]) == os.path.realpath(sys.argv[1])
+except (ValueError, KeyError, AttributeError, TypeError):
+    match = False
+sys.exit(0 if match else 2)' "$ROOT_DIR"
+}
+wrong_server() {
+  print -u2 "Port $PORT is serving a different or older instance."
+  /usr/bin/osascript -e 'display alert "BatonLITE found a different server" message "Close any open tabs from the older BatonLITE instance and let it stop (or stop its terminal server), then reopen this app."' || true
+  exit 1
+}
 
 # launchd owns the server lifetime, not this short-lived app launcher.
-# Reopening a healthy instance never interrupts active chats.
-if ! ready; then
+# Reopening the correct healthy instance never interrupts active chats.
+status_code=0
+probe || status_code=$?
+if [[ "$status_code" == 2 ]]; then wrong_server; fi
+if [[ "$status_code" != 0 ]]; then
   mkdir -p "${HOME}/.baton" "${HOME}/Library/LaunchAgents"
   NODE="$(command -v node)"
   LABEL="dev.batonlite.server.${PORT}"
@@ -46,12 +64,15 @@ PYTHON
     launchctl kickstart "${DOMAIN}/${LABEL}"
   fi
   for _ in {1..100}; do
-    ready && break
+    status_code=0
+    probe || status_code=$?
+    if [[ "$status_code" == 2 ]]; then wrong_server; fi
+    if [[ "$status_code" == 0 ]]; then break; fi
     sleep 0.2
   done
 fi
 
-if ! ready; then
+if [[ "$status_code" != 0 ]]; then
   print -u2 "BatonLITE did not start. See $LOG"
   /usr/bin/osascript -e 'display alert "BatonLITE could not start" message "Check ~/.baton/server.log for details."' || true
   exit 1

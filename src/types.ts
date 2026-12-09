@@ -1,3 +1,5 @@
+export type ClaimCheckerMode = 'clef-flash' | 'clef' | 'none';
+
 export type SandboxPolicy = 'workspace-read' | 'workspace-write' | 'unrestricted';
 
 export type TaskStatus = 'todo' | 'now' | 'done' | 'stalled' | 'failed';
@@ -45,7 +47,7 @@ export interface BatonConfig {
   /** Active mode: confirm citations exist and were read, and score cited claims against the evidence (default on). */
   evidenceCheck?: boolean;
   /** Claim checker for the evidence check. 'clef-flash' and 'clef' run on Cloudflare Workers AI; 'none' keeps only the citation check. */
-  claimChecker?: 'clef-flash' | 'clef' | 'none';
+  claimChecker?: ClaimCheckerMode;
   supervisorPython?: string;
   /** Active-mode cumulative input budget per turn, in tokens. Defaults to a multiple of the context ceiling. */
   workBudgetTokens?: number;

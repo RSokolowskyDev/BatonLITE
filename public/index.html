@@ -17,6 +17,7 @@
   <nav aria-label="Session history"><div class="section-label">Workspaces &amp; chats</div><input id="session-filter" type="search" class="session-filter" placeholder="Filter " aria-label="Filter chats" autocomplete="off"><label class="check show-archived"><input type="checkbox" id="show-archived"> Show archived</label><div id="session-list"></div></nav>
   <button id="open-help" class="sidebar-action" aria-haspopup="dialog"><span aria-hidden="true">?</span> Help &amp; shortcuts</button>
   <button id="open-providers" class="sidebar-action"><span aria-hidden="true">⚙</span> Provider settings</button>
+  <button id="open-evidence-review" class="sidebar-action" aria-haspopup="dialog" disabled>Evidence review<span id="evidence-review-summary" class="muted"></span></button>
   <div id="sidebar-resize" class="resize-handle" role="separator" aria-orientation="vertical" aria-label="Resize workspace sidebar" aria-controls="sidebar" tabindex="0"><span aria-hidden="true">‹│›</span></div>
 </aside>
 <main id="chat" class="landing">
@@ -120,6 +121,15 @@
   <label>Context limit (optional)<input id="cfg-ctx" type="number" step="1"></label><div id="cfg-ctx-hint" class="muted">Leave blank for RAM-aware local sizing (up to 32K) or shared default.</div>
   <div id="provider-test-status" class="muted" aria-live="polite"></div>
   <div id="provider-error" role="alert"></div><div class="dialog-actions"><button type="button" class="secondary danger" id="delete-provider" hidden>Delete</button><button type="button" class="secondary" id="test-provider">Test connection</button><button type="button" class="secondary" data-close>Close</button><button class="secondary" id="save-provider">Save provider</button></div>
+</form></dialog>
+<dialog id="evidence-review-dialog" aria-labelledby="evidence-review-title"><form id="evidence-review-form">
+  <h2 id="evidence-review-title">Evidence review</h2>
+  <p>Choose how BatonLITE checks evidence in workspace answers. This does not change your chat model.</p>
+  <label>Claim checking<select id="claim-checker" aria-describedby="evidence-review-detail evidence-review-status"><option value="clef-flash">Clef Flash (default)</option><option value="clef">Clef</option><option value="none">Citations only (no Clef)</option></select></label>
+  <p id="evidence-review-detail">Clef sends selected claims and source excerpts to Cloudflare Workers AI. Citations-only mode checks local citations without sending evidence to Clef.</p>
+  <p id="evidence-review-status" role="status"></p>
+  <div id="evidence-review-error" role="alert" hidden></div>
+  <div class="dialog-actions"><button type="button" class="secondary" data-close>Close</button></div>
 </form></dialog>
 <dialog id="accounts-dialog"><div class="account-content"><h2>Account connections</h2><p>Sign in with a supported subscription. You can connect multiple accounts and label them here.</p><div id="account-list"></div><div id="account-flow" aria-live="polite"></div><div class="dialog-actions"><button type="button" class="secondary" data-close>Close</button></div></div></dialog>
 <dialog id="help-dialog" aria-labelledby="help-title"><div class="account-content"><h2 id="help-title">Help &amp; shortcuts</h2>

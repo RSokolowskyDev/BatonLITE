@@ -1,13 +1,11 @@
 // Opt-in live smoke test: node scripts/probe-clef.ts
 // Sends only the synthetic fixture below to Workers AI, never workspace files.
 import { loadConfig } from '../src/config.ts';
-import { clefChecker } from '../src/evidence-check.ts';
+import { clefChecker, findClefConnection } from '../src/evidence-check.ts';
 
-const config = await loadConfig();
-const account = /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/[^/]+\/ai\/v1\/?$/;
-const profile = config.providerProfiles?.find(p => account.test(p.baseUrl) && p.apiKey);
-if (!profile) throw new Error('Configure a Cloudflare Workers AI provider before running this probe.');
-const check = clefChecker({ accountBase: profile.baseUrl.replace(/\/ai\/v1\/?$/, ''), apiKey: profile.apiKey });
+const connection = findClefConnection(await loadConfig());
+if (!connection) throw new Error('Configure a Cloudflare Workers AI provider before running this probe.');
+const check = clefChecker(connection);
 const document = 'function cancel_pending(request) { if (request.waiting) resume_request(request); }';
 const cases = [
   ['supported', 'cancel_pending calls resume_request when request.waiting is true.'],

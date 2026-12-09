@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGoogleSubscription } from './subscriptions.ts';
 import { AccountConnections } from './accounts.ts';
+import { CLAIM_CHECKERS, evidenceReviewSettings } from './evidence-check.ts';
 import { AgentSession, type UiEventPayload } from './agent-loop.ts';
 import { getBatonHome, loadConfig, saveConfig } from './config.ts';
 import { LlmClient } from './llm-client.ts';
@@ -335,7 +336,7 @@ export async function startBatonServer(overrides?: Partial<BatonConfig>, runtime
       }
 
       if (req.method === 'GET' && pathname === '/api/health') {
-        sendJson(res, 200, { ok: true, model: config.provider.model, scheduler: scheduler.getStatus() });
+        sendJson(res, 200, { ok: true, appRoot: path.dirname(__dirname), model: config.provider.model, scheduler: scheduler.getStatus() });
         return;
       }
 
@@ -343,6 +344,7 @@ export async function startBatonServer(overrides?: Partial<BatonConfig>, runtime
         const mem = await getSystemMemoryInfo().catch(() => undefined);
         sendJson(res, 200, {
           ...providerCatalog(config, await extraProfiles(url.searchParams.get('refreshModels') === '1')),
+          ...evidenceReviewSettings(config),
           sandboxPolicy: config.sandboxPolicy,
           maxLocalContextLimit: config.maxLocalContextLimit ?? 32768,
           dynamicMainContext: config.dynamicMainContext !== false,
@@ -366,9 +368,15 @@ export async function startBatonServer(overrides?: Partial<BatonConfig>, runtime
           sendJson(res, 400, { error: 'dynamicMainContext must be boolean.' });
           return;
         }
+        const claimChecker = CLAIM_CHECKERS.find(mode => mode === body.claimChecker);
+        if (body.claimChecker !== undefined && claimChecker === undefined) {
+          sendJson(res, 400, { error: 'Invalid claimChecker. Choose clef-flash, clef, or none.' });
+          return;
+        }
         const saved = configWrite.then(async () => {
           const next: BatonConfig = {
             ...config,
+            ...(claimChecker === undefined ? {} : { claimChecker }),
             ...(typeof body.sandboxPolicy === 'string' ? { sandboxPolicy: body.sandboxPolicy as BatonConfig['sandboxPolicy'] } : {}),
             ...(typeof body.dynamicMainContext === 'boolean' ? { dynamicMainContext: body.dynamicMainContext } : {}),
           };
@@ -378,6 +386,7 @@ export async function startBatonServer(overrides?: Partial<BatonConfig>, runtime
         configWrite = saved.catch(() => {});
         await saved;
         sendJson(res, 200, {
+          ...evidenceReviewSettings(config),
           sandboxPolicy: config.sandboxPolicy,
           dynamicMainContext: config.dynamicMainContext !== false,
         });
@@ -517,7 +526,7 @@ export async function startBatonServer(overrides?: Partial<BatonConfig>, runtime
         });
         configWrite = saved.catch(() => {});
         await saved;
-        sendJson(res, 200, { deleted: id, ...providerCatalog(config, await extraProfiles()) });
+        sendJson(res, 200, { deleted: id, ...providerCatalog(config, await extraProfiles()), ...evidenceReviewSettings(config) });
         return;
       }
       if (profileMatch && (req.method === 'POST' || req.method === 'PUT')) {
@@ -558,7 +567,7 @@ export async function startBatonServer(overrides?: Partial<BatonConfig>, runtime
         });
         configWrite = saved.catch(() => {});
         await saved;
-        sendJson(res, id ? 200 : 201, { id: profile.id, ...providerCatalog(config, await extraProfiles()) });
+        sendJson(res, id ? 200 : 201, { id: profile.id, ...providerCatalog(config, await extraProfiles()), ...evidenceReviewSettings(config) });
         return;
       }
 

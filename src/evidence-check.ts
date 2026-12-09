@@ -1,4 +1,35 @@
 import { checkCitations, type Citation } from './citation-check.ts';
+import type { BatonConfig, ClaimCheckerMode } from './types.ts';
+
+export const CLAIM_CHECKERS = ['clef-flash', 'clef', 'none'] as const satisfies readonly ClaimCheckerMode[];
+
+export function configuredClefMode(config: BatonConfig): ClaimCheckerMode {
+  return CLAIM_CHECKERS.find(mode => mode === config.claimChecker) ?? 'clef-flash';
+}
+
+/** Resolve only a Workers AI account endpoint with a stored key, independent of the chat model. */
+export function findClefConnection(config: BatonConfig) {
+  for (const provider of [...(config.providerProfiles ?? []), config.provider]) {
+    if (provider.apiKey?.trim() && /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/[^/?#]+\/ai\/v1\/?$/.test(provider.baseUrl)) {
+      return { accountBase: provider.baseUrl.replace(/\/ai\/v1\/?$/, ''), apiKey: provider.apiKey };
+    }
+  }
+}
+
+export function evidenceReviewSettings(config: BatonConfig) {
+  return {
+    claimChecker: configuredClefMode(config),
+    clefConfigured: Boolean(findClefConnection(config)),
+    evidenceReviewEnabled: !config.supervisorShadow && (config.supervisorMode ?? 'active') === 'active' && config.evidenceCheck !== false,
+  };
+}
+
+export function configuredClaimChecker(config: BatonConfig): ClaimChecker | undefined {
+  const mode = configuredClefMode(config);
+  if (mode === 'none') return;
+  const connection = findClefConnection(config);
+  if (connection) return clefChecker({ ...connection, model: `@cf/cloudflare/${mode}` });
+}
 
 /**
  * Evidence-first completion check. Before a final answer counts as complete:

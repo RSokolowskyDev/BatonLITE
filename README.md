@@ -1,6 +1,8 @@
 # BatonLITE
 
-Run `npm start` with Node.js 24 or later, then open <http://127.0.0.1:4173>. On macOS you can also open `BatonLITE.app`.
+Run `npm start` with Node.js 24 or later, then open <http://127.0.0.1:4173>. On macOS, open the `BatonLITE.app` at the top level of this checkout (`npm run app`). A checkout under `Testing/` is a benchmark fixture, not a second app to launch.
+
+In the sidebar, **Evidence review** lets you choose **Clef Flash** (default), **Clef**, or **Citations only (no Clef)**. Your choice is saved and applies to the next message, without changing the chat model or interrupting a running turn. Clef uses a configured Cloudflare Workers AI provider with an API key and sends selected claims and source excerpts to Cloudflare; without that connection, review falls back to local citations. The setting applies to evidence review in workspace chats when the supervisor is active and evidence checking is enabled.
 
 ## Chat and providers
 

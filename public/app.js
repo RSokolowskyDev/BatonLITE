@@ -165,6 +165,7 @@ function setCatalog(data) {
     selected = config.profiles.some(p => p.id === config.defaultId) ? config.defaultId : (config.profiles[0]?.id ?? 'primary');
   }
   if (config.sandboxPolicy) $('policy-select').value = config.sandboxPolicy;
+  paintEvidenceReview();
   controls(); if (modelMenu.open) renderModels();
 }
 $('policy-select').onchange = async () => {
@@ -176,6 +177,47 @@ $('policy-select').onchange = async () => {
   } catch (err) {
     if (config?.sandboxPolicy) $('policy-select').value = config.sandboxPolicy;
     notice(err.message);
+  }
+};
+
+let savingEvidenceReview = false;
+function paintEvidenceReview() {
+  const { claimChecker, clefConfigured, evidenceReviewEnabled } = config ?? {};
+  $('open-evidence-review').disabled = !claimChecker;
+  if (!claimChecker) return;
+  const select = $('claim-checker');
+  select.disabled = savingEvidenceReview;
+  select.value = claimChecker;
+  const label = claimChecker === 'clef' ? 'Clef' : 'Clef Flash';
+  const usesClef = claimChecker !== 'none';
+  $('evidence-review-summary').textContent = ' / ' + (!evidenceReviewEnabled ? 'Inactive' : usesClef && clefConfigured ? label : 'Citations only');
+  const status = !evidenceReviewEnabled ? 'Evidence review is disabled by your supervisor or evidence settings.'
+    : !usesClef ? 'Clef is off. Local citation checks are still on.'
+    : !clefConfigured ? 'No Cloudflare Workers AI provider with an API key is configured. BatonLITE will check citations only.'
+    : `${label} is selected and Cloudflare credentials are configured.`;
+  $('evidence-review-status').textContent = savingEvidenceReview ? 'Saving...' : status + ' Changes apply to the next message.';
+}
+$('open-evidence-review').onclick = () => {
+  $('evidence-review-error').hidden = true;
+  paintEvidenceReview();
+  $('evidence-review-dialog').showModal();
+};
+$('evidence-review-form').onsubmit = e => e.preventDefault();
+$('claim-checker').onchange = async () => {
+  const claimChecker = $('claim-checker').value;
+  const error = $('evidence-review-error');
+  savingEvidenceReview = true;
+  $('claim-checker').disabled = true;
+  $('evidence-review-status').textContent = 'Saving...';
+  error.hidden = true;
+  try {
+    Object.assign(config, await api('/api/config', 'PATCH', { claimChecker }));
+  } catch (err) {
+    error.textContent = 'Could not save: ' + err.message;
+    error.hidden = false;
+  } finally {
+    savingEvidenceReview = false;
+    paintEvidenceReview();
   }
 };
 
